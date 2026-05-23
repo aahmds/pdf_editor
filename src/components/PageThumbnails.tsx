@@ -32,6 +32,7 @@ const PageThumbnails: React.FC<PageThumbnailsProps> = ({
   const [hoveredPage, setHoveredPage] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [renderedPages, setRenderedPages] = useState<Set<number>>(new Set());
+  const [docLoadId, setDocLoadId] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
 
@@ -56,6 +57,7 @@ const PageThumbnails: React.FC<PageThumbnailsProps> = ({
         if (!cancelled) {
           pdfDocRef.current = doc;
           setRenderedPages(new Set());
+          setDocLoadId((id) => id + 1);
         } else {
           doc.destroy();
         }
@@ -71,7 +73,7 @@ const PageThumbnails: React.FC<PageThumbnailsProps> = ({
         pdfDocRef.current = null;
       }
     };
-  }, [pdfBytes, numPages, isOpen]);
+  }, [pdfBytes, pdfUrl, numPages, isOpen]);
 
   // Render a batch of visible thumbnails
   const renderBatch = React.useCallback(async (pages: number[]) => {
@@ -102,17 +104,19 @@ const PageThumbnails: React.FC<PageThumbnailsProps> = ({
     }
   }, []);
 
-  // Render initial batch around current page + observe scroll for lazy loading
+  // Render initial batch around current page after a new document is loaded
+  // or when the current page changes. `renderBatch` is async, so the setState
+  // it eventually calls happens outside the effect's synchronous body.
   useEffect(() => {
     if (!isOpen || !pdfDocRef.current || numPages === 0) return;
 
-    // Render a batch around the current page first
     const start = Math.max(1, currentPage - BATCH_SIZE);
     const end = Math.min(numPages, currentPage + BATCH_SIZE);
     const initialPages: number[] = [];
     for (let i = start; i <= end; i++) initialPages.push(i);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- renderBatch is async, setState fires after page.render() resolves
     renderBatch(initialPages);
-  }, [isOpen, currentPage, numPages, renderBatch, renderedPages.size === 0 ? 0 : 1]);
+  }, [isOpen, currentPage, numPages, renderBatch, docLoadId]);
 
   // IntersectionObserver for lazy rendering of thumbnails as they scroll into view
   useEffect(() => {

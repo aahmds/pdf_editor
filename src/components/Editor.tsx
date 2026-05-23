@@ -321,7 +321,7 @@ export function Editor() {
     } finally {
       setIsConverting(false);
     }
-  }, [mergeFiles, getFreshBytes, isConverting]);
+  }, [mergeFiles, isConverting]);
 
   const handleSplit = useCallback(async () => {
     setIsProcessing(true);

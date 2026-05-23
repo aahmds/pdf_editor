@@ -198,7 +198,7 @@ describe('fileConverter', () => {
       const file = new File(['Test text'], 'test.txt', { type: 'text/plain' });
       await textToPdf(file);
 
-      const mockDoc = (await (PDFDocument.create as any)());
+      const mockDoc = await vi.mocked(PDFDocument.create)();
       expect(mockDoc.embedFont).toHaveBeenCalledWith('Helvetica');
     });
 
@@ -208,7 +208,7 @@ describe('fileConverter', () => {
       await textToPdf(file);
 
       const { PDFDocument } = await import('pdf-lib');
-      const mockDoc = (await (PDFDocument.create as any)());
+      const mockDoc = await vi.mocked(PDFDocument.create)();
       expect(mockDoc.addPage).toHaveBeenCalled();
     });
   });
@@ -239,7 +239,7 @@ describe('fileConverter', () => {
       });
       await docxToPdf(file);
 
-      const mockDoc = (await (PDFDocument.create as any)());
+      const mockDoc = await vi.mocked(PDFDocument.create)();
       expect(mockDoc.save).toHaveBeenCalled();
     });
   });
@@ -257,7 +257,7 @@ describe('fileConverter', () => {
 
       try {
         await convertToPdf(file);
-      } catch (e) {
+      } catch {
         // Ignore errors from mocking
       }
     });

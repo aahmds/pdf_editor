@@ -1,9 +1,11 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
+// Base path is per-deploy:
+//   - GitHub Pages build sets VITE_BASE_PATH=/pdf_editor/
+//   - Custom domain (pdf.tutoriel.be) leaves it unset → serves at root
 export default defineConfig({
-  base: '/pdf_editor/',
+  base: process.env.VITE_BASE_PATH ?? '/',
   plugins: [react()],
   test: {
     globals: true,

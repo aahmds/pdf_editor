@@ -120,7 +120,7 @@ export async function runOcr(imageBlob: Blob): Promise<string> {
 export async function rotatePage(
   pdfBytes: Uint8Array,
   pageIndex: number,
-  degrees: 0 | 90 | 180 | 270
+  angle: 0 | 90 | 180 | 270
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(pdfBytes);
   if (pageIndex < 0 || pageIndex >= pdfDoc.getPageCount()) {
@@ -128,7 +128,7 @@ export async function rotatePage(
   }
   const page = pdfDoc.getPage(pageIndex);
   const currentRotation = page.getRotation().angle;
-  page.setRotation(degrees === 0 ? degrees : ((currentRotation + degrees) % 360) as any);
+  page.setRotation(degrees(angle === 0 ? 0 : (currentRotation + angle) % 360));
   return pdfDoc.save();
 }
 

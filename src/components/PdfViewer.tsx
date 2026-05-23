@@ -89,7 +89,7 @@ export function PdfViewer({
         pdfDocRef.current = null;
       }
     };
-  }, [pdfUrl, pdfBytes]);
+  }, [pdfUrl, pdfBytes, onNumPages]);
 
   // Render current page
   useEffect(() => {

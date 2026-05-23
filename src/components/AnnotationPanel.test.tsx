@@ -350,7 +350,7 @@ describe('AnnotationPanel', () => {
       });
       fireEvent.click(deleteButtons[0]);
 
-      let confirmButton = screen.getByRole('button', {
+      const confirmButton = screen.getByRole('button', {
         name: /confirm delete/i,
       });
       expect(confirmButton).toBeInTheDocument();
@@ -402,7 +402,7 @@ describe('AnnotationPanel', () => {
         />
       );
 
-      let selectedItem = screen.getByText('Sample text annotati…').closest('li');
+      const selectedItem = screen.getByText('Sample text annotati…').closest('li');
       expect(selectedItem).toHaveClass('annotation-panel-item--selected');
 
       rerender(

@@ -44,7 +44,7 @@ export function SearchBar({ pdfBytes, numPages, onNavigateToPage, isOpen, onClos
         const page = await pdf.getPage(i + 1);
         const textContent = await page.getTextContent();
         const pageText = textContent.items
-          .map((item: any) => item.str)
+          .map((item) => ('str' in item ? item.str : ''))
           .join(' ');
 
         if (pageText.toLowerCase().includes(lowerQuery)) {

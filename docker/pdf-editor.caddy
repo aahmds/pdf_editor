@@ -1,0 +1,9 @@
+# PDF Editor — to be installed as /etc/caddy/tenants/pdf-editor.caddy on soltana.
+# Caddy auto-imports any *.caddy file in /etc/caddy/tenants/ (see main Caddyfile).
+# TLS cert is provisioned automatically via Let's Encrypt on first request.
+
+pdf.tutoriel.be {
+    import security_headers
+    encode zstd gzip
+    reverse_proxy localhost:8090
+}

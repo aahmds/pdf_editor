@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { PDFDocument as PDFDocumentType } from 'pdf-lib';
 import {
   mergePdfs,
   splitPdf,
@@ -29,7 +30,7 @@ vi.mock('tesseract.js', () => ({
 // Mock pdf-lib
 const mockPage = {
   getRotation: vi.fn(() => ({ angle: 0 })),
-  setRotation: vi.fn((_angle: any) => undefined),
+  setRotation: vi.fn(),
   getSize: vi.fn(() => ({ width: 595, height: 842 })),
   getHeight: vi.fn(() => 842),
   setCropBox: vi.fn(),
@@ -43,7 +44,9 @@ const mockFont = {
   widthOfTextAtSize: vi.fn(() => 100),
 };
 
-const createMockPDFDocument = () => ({
+type MockPDFDocument = ReturnType<typeof createMockPDFDocumentImpl>;
+
+const createMockPDFDocumentImpl = () => ({
   getPageCount: vi.fn(() => 3),
   getPageIndices: vi.fn(() => [0, 1, 2]),
   copyPages: vi.fn(),
@@ -54,6 +57,11 @@ const createMockPDFDocument = () => ({
   getPage: vi.fn(() => mockPage),
   embedFont: vi.fn().mockResolvedValue(mockFont),
 });
+
+// vi.mocked() expects the function's return type. We expose our shallow mock
+// as `PDFDocument` so tests stay readable without per-call `as unknown` casts.
+const createMockPDFDocument = (): MockPDFDocument & PDFDocumentType =>
+  createMockPDFDocumentImpl() as unknown as MockPDFDocument & PDFDocumentType;
 
 vi.mock('pdf-lib', () => ({
   PDFDocument: {
@@ -75,15 +83,15 @@ describe('pdfOperations', () => {
       const mockPages = [{ mockPage: 1 }, { mockPage: 2 }, { mockPage: 3 }];
 
       const { PDFDocument } = await import('pdf-lib');
-      (PDFDocument.create as any).mockImplementationOnce(async () => {
+      vi.mocked(PDFDocument.create).mockImplementationOnce(async () => {
         const doc = createMockPDFDocument();
         doc.copyPages.mockResolvedValueOnce(mockPages);
         return doc;
       });
-      (PDFDocument.load as any).mockResolvedValueOnce({
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce({
         getPageIndices: vi.fn(() => [0, 1, 2]),
         copyPages: vi.fn().mockResolvedValueOnce(mockPages),
-      });
+      } as unknown as PDFDocumentType);
 
       const file = new File([new Uint8Array([1, 2, 3])], 'test.pdf', {
         type: 'application/pdf',
@@ -105,8 +113,8 @@ describe('pdfOperations', () => {
       loadedDoc.getPageIndices.mockReturnValueOnce([0, 1, 2]);
       loadedDoc.copyPages.mockResolvedValueOnce(mockPages);
 
-      (PDFDocument.create as any).mockResolvedValueOnce(mergedDoc);
-      (PDFDocument.load as any).mockResolvedValueOnce(loadedDoc);
+      vi.mocked(PDFDocument.create).mockResolvedValueOnce(mergedDoc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(loadedDoc);
 
       const file = new File([new Uint8Array([1, 2, 3])], 'test.pdf', {
         type: 'application/pdf',
@@ -128,8 +136,8 @@ describe('pdfOperations', () => {
       const newDoc = createMockPDFDocument();
       newDoc.copyPages.mockResolvedValueOnce(mockPages);
 
-      (PDFDocument.load as any).mockResolvedValueOnce(sourceDoc);
-      (PDFDocument.create as any).mockResolvedValueOnce(newDoc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(sourceDoc);
+      vi.mocked(PDFDocument.create).mockResolvedValueOnce(newDoc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const result = await splitPdf(pdfBytes, [[0, 1]]);
@@ -148,8 +156,8 @@ describe('pdfOperations', () => {
       newDoc1.copyPages.mockResolvedValueOnce(mockPages);
       newDoc2.copyPages.mockResolvedValueOnce(mockPages);
 
-      (PDFDocument.load as any).mockResolvedValueOnce(sourceDoc);
-      (PDFDocument.create as any)
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(sourceDoc);
+      vi.mocked(PDFDocument.create)
         .mockResolvedValueOnce(newDoc1)
         .mockResolvedValueOnce(newDoc2);
 
@@ -167,7 +175,7 @@ describe('pdfOperations', () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
 
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       await deletePage(pdfBytes, 1);
@@ -180,7 +188,7 @@ describe('pdfOperations', () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
 
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const result = await deletePage(pdfBytes, 0);
@@ -198,8 +206,8 @@ describe('pdfOperations', () => {
 
       newDoc.copyPages.mockResolvedValueOnce(mockPages);
 
-      (PDFDocument.load as any).mockResolvedValueOnce(sourceDoc);
-      (PDFDocument.create as any).mockResolvedValueOnce(newDoc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(sourceDoc);
+      vi.mocked(PDFDocument.create).mockResolvedValueOnce(newDoc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const result = await reorderPages(pdfBytes, [2, 1, 0]);
@@ -216,8 +224,8 @@ describe('pdfOperations', () => {
 
       newDoc.copyPages.mockResolvedValueOnce(mockPages);
 
-      (PDFDocument.load as any).mockResolvedValueOnce(sourceDoc);
-      (PDFDocument.create as any).mockResolvedValueOnce(newDoc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(sourceDoc);
+      vi.mocked(PDFDocument.create).mockResolvedValueOnce(newDoc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       await reorderPages(pdfBytes, [2, 1]);
@@ -231,7 +239,7 @@ describe('pdfOperations', () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
 
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const password = 'testPassword123';
@@ -246,7 +254,7 @@ describe('pdfOperations', () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
 
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
 
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const result = await protectPdf(pdfBytes, 'password');
@@ -272,7 +280,7 @@ describe('pdfOperations', () => {
     it('should set rotation to 0 when degrees is 0', async () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
       await rotatePage(new Uint8Array([1, 2, 3]), 0, 0 as const);
       expect(doc.save).toHaveBeenCalled();
     });
@@ -295,7 +303,7 @@ describe('pdfOperations', () => {
     it('should accept custom opacity and fontSize options', async () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
       await addWatermark(new Uint8Array([1, 2, 3]), 'TEST', { opacity: 0.5, fontSize: 72 });
       expect(mockPage.drawText).toHaveBeenCalledWith('TEST', expect.objectContaining({
         size: 72,
@@ -313,7 +321,7 @@ describe('pdfOperations', () => {
     it('should use custom format string', async () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
       await addPageNumbers(new Uint8Array([1, 2, 3]), '{n} of {total}');
       // 3 pages should result in 3 drawText calls
       expect(mockPage.drawText).toHaveBeenCalledTimes(3);
@@ -329,7 +337,7 @@ describe('pdfOperations', () => {
     it('should convert top-left to bottom-left coordinates', async () => {
       const { PDFDocument } = await import('pdf-lib');
       const doc = createMockPDFDocument();
-      (PDFDocument.load as any).mockResolvedValueOnce(doc);
+      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
       // pageHeight = 842, y=50, height=600 → bottom-left y = 842-50-600 = 192
       await cropPage(new Uint8Array([1, 2, 3]), 0, { x: 50, y: 50, width: 400, height: 600 });
       expect(mockPage.setCropBox).toHaveBeenCalledWith(50, 192, 400, 600);

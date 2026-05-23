@@ -13,10 +13,15 @@ export function getFileHistory(): FileHistoryEntry[] {
     if (!data) return [];
     const parsed = JSON.parse(data);
     if (!Array.isArray(parsed)) return [];
-    // Validate entries
-    return parsed.filter(
-      (e: any) => typeof e.name === 'string' && e.name.length <= 255 && typeof e.size === 'number'
-    );
+    return parsed.filter((e: unknown): e is FileHistoryEntry => {
+      if (typeof e !== 'object' || e === null) return false;
+      const entry = e as Record<string, unknown>;
+      return (
+        typeof entry.name === 'string' &&
+        entry.name.length <= 255 &&
+        typeof entry.size === 'number'
+      );
+    });
   } catch {
     return [];
   }
