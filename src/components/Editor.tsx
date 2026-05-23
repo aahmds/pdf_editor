@@ -6,6 +6,12 @@ import { FileDropzone } from './FileDropzone';
 import { PdfViewer } from './PdfViewer';
 import { TextInputModal } from './TextInputModal';
 import PageThumbnails from './PageThumbnails';
+import { MergeModal } from './modals/MergeModal';
+import { SplitModal } from './modals/SplitModal';
+import { PasswordModal } from './modals/PasswordModal';
+import { WatermarkModal } from './modals/WatermarkModal';
+import { OcrResultModal } from './modals/OcrResultModal';
+import { PreviewModal } from './modals/PreviewModal';
 
 // Lazy-load heavy/rarely-used panels so their code (and react-signature-canvas
 // for SignatureModal) is only fetched when the user actually opens them.
@@ -25,7 +31,7 @@ import {
   cropPage,
   exportPageAsJpeg,
 } from '../utils/pdfOperations';
-import { ACCEPTED_EXTENSIONS, convertToPdf, isPdfFile } from '../utils/fileConverter';
+import { convertToPdf } from '../utils/fileConverter';
 import { addToFileHistory, getFileHistory, clearFileHistory, type FileHistoryEntry } from '../utils/fileHistory';
 import { SearchBar } from './SearchBar';
 import { MenuBar } from './MenuBar';
@@ -66,25 +72,20 @@ export function Editor() {
   const [showThumbnails, setShowThumbnails] = useState(false);
   const [showAnnotationPanel, setShowAnnotationPanel] = useState(false);
 
-  // Modal states
-  const [showMergeModal, setShowMergeModal] = useState(false);
-  const [showSplitModal, setShowSplitModal] = useState(false);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [showOcrResult, setShowOcrResult] = useState<string | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
-  const [showWatermarkModal, setShowWatermarkModal] = useState(false);
+  // Modals: which one (if any) is currently open. Each modal owns its own
+  // input state internally — Editor just orchestrates open/close and runs
+  // the business handler that the modal calls back into.
+  type ActiveModal = 'merge' | 'split' | 'password' | 'watermark' | 'preview' | null;
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [ocrResult, setOcrResult] = useState<string | null>(null);
+
   const [showSearch, setShowSearch] = useState(false);
   const [fileHistory, setFileHistory] = useState<FileHistoryEntry[]>([]);
   const [stampType, setStampType] = useState('approved');
 
-  // Modal input states
-  const [splitRange, setSplitRange] = useState({ start: 1, end: 1 });
-  const [passwordInput, setPasswordInput] = useState('');
-  const [mergeFiles, setMergeFiles] = useState<File[]>([]);
+  // Processing flags (kept separate from modal state because operations
+  // outside modals also use them — e.g. rotate, compress)
   const [isConverting, setIsConverting] = useState(false);
-  const [watermarkText, setWatermarkText] = useState('CONFIDENTIEL');
-  const [watermarkOpacity, setWatermarkOpacity] = useState(0.3);
-  const [watermarkFontSize, setWatermarkFontSize] = useState(50);
   const [isProcessing, setIsProcessing] = useState(false);
   const [clipboardAnnotation, setClipboardAnnotation] = useState<typeof state.annotations[0] | null>(null);
 
@@ -265,14 +266,15 @@ export function Editor() {
     [getFreshBytes, state.file?.name, state.numPages, reloadFromBytes]
   );
 
-  // PDF operations handlers
-  const handleMerge = useCallback(async () => {
-    if (mergeFiles.length === 0 || isConverting) return;
+  // PDF operations handlers — each receives its inputs from the modal so the
+  // handler doesn't need to read modal-internal state.
+  const handleMerge = useCallback(async (files: File[]) => {
+    if (files.length === 0 || isConverting) return;
     setIsConverting(true);
     try {
       // Deduplicate files by name
       const seen = new Set<string>();
-      const uniqueFiles = mergeFiles.filter((f) => {
+      const uniqueFiles = files.filter((f) => {
         if (seen.has(f.name)) return false;
         seen.add(f.name);
         return true;
@@ -297,17 +299,14 @@ export function Editor() {
       if (pdfBytesList.length < 1) return;
 
       // Merge all PDF bytes using pdf-lib
-      console.log(`[Merge] Fusion de ${pdfBytesList.length} PDFs...`);
       const mergedDoc = await PDFDocument.create();
       for (let i = 0; i < pdfBytesList.length; i++) {
         const srcDoc = await PDFDocument.load(pdfBytesList[i]);
-        console.log(`[Merge]  PDF ${i}: ${srcDoc.getPageCount()} pages`);
         const pages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
         for (const page of pages) {
           mergedDoc.addPage(page);
         }
       }
-      console.log(`[Merge] Résultat: ${mergedDoc.getPageCount()} pages`);
       const mergedBytes = await mergedDoc.save();
 
       const timestamp = new Date().toISOString().slice(0, 10);
@@ -316,25 +315,22 @@ export function Editor() {
         `merged_${timestamp}.pdf`
       );
 
-      setShowMergeModal(false);
-      setMergeFiles([]);
+      setActiveModal(null);
     } catch (err) {
       console.error('Merge failed:', err);
       alert('La fusion a échoué: ' + (err instanceof Error ? err.message : 'Erreur inconnue'));
     } finally {
       setIsConverting(false);
     }
-  }, [mergeFiles, isConverting]);
+  }, [isConverting]);
 
-  const handleSplit = useCallback(async () => {
+  const handleSplit = useCallback(async (range: { start: number; end: number }) => {
     setIsProcessing(true);
     try {
       const bytes = getFreshBytes();
       if (!bytes) return;
-      // Validate split range bounds
-      if (splitRange.start < 1 || splitRange.end > state.numPages || splitRange.start > splitRange.end) return;
-      // splitPdf expects (pdfBytes, ranges: [number, number][]) with 0-indexed pages
-      const ranges: [number, number][] = [[splitRange.start - 1, splitRange.end - 1]];
+      if (range.start < 1 || range.end > state.numPages || range.start > range.end) return;
+      const ranges: [number, number][] = [[range.start - 1, range.end - 1]];
       const parts = await splitPdf(bytes, ranges);
 
       parts.forEach((part, index) => {
@@ -345,15 +341,14 @@ export function Editor() {
         );
       });
 
-      setShowSplitModal(false);
-      setSplitRange({ start: 1, end: 1 });
+      setActiveModal(null);
     } catch (err) {
       console.error('Split failed:', err);
       setOperationError('Échec de la division du PDF.');
     } finally {
       setIsProcessing(false);
     }
-  }, [getFreshBytes, splitRange, state.numPages]);
+  }, [getFreshBytes, state.numPages]);
 
   const handleExportImages = useCallback(async () => {
     setIsProcessing(true);
@@ -376,13 +371,13 @@ export function Editor() {
     }
   }, [getFreshBytes, state.numPages]);
 
-  const handlePasswordProtect = useCallback(async () => {
-    if (!passwordInput) return;
+  const handlePasswordProtect = useCallback(async (password: string) => {
+    if (!password) return;
     setIsProcessing(true);
     try {
       const bytes = getFreshBytes();
       if (!bytes) return;
-      const protectedBytes = await protectPdf(bytes, passwordInput);
+      const protectedBytes = await protectPdf(bytes, password);
 
       const timestamp = new Date().toISOString().slice(0, 10);
       saveAs(
@@ -390,15 +385,14 @@ export function Editor() {
         `protected_${timestamp}.pdf`
       );
 
-      setShowPasswordModal(false);
-      setPasswordInput('');
+      setActiveModal(null);
     } catch (err) {
       console.error('Password protection failed:', err);
       setOperationError('Échec de la protection par mot de passe.');
     } finally {
       setIsProcessing(false);
     }
-  }, [getFreshBytes, passwordInput]);
+  }, [getFreshBytes]);
 
   const handleOcr = useCallback(async () => {
     setIsProcessing(true);
@@ -409,7 +403,7 @@ export function Editor() {
       const blob = await exportPageAsImage(bytes, state.currentPage, 2);
       const ocrText = await runOcr(blob);
 
-      setShowOcrResult(ocrText);
+      setOcrResult(ocrText);
     } catch (err) {
       console.error('OCR failed:', err);
       setOperationError('Échec de la reconnaissance OCR.');
@@ -419,7 +413,7 @@ export function Editor() {
   }, [getFreshBytes, state.currentPage]);
 
   const handlePreview = useCallback(() => {
-    setShowPreview(true);
+    setActiveModal('preview');
   }, []);
 
   // Track file history when loading
@@ -468,29 +462,29 @@ export function Editor() {
     }
   }, [getFreshBytes]);
 
-  const handleWatermark = useCallback(async () => {
-    if (!watermarkText.trim()) return;
+  const handleWatermark = useCallback(async (options: { text: string; opacity: number; fontSize: number }) => {
+    if (!options.text.trim()) return;
     setIsProcessing(true);
     try {
       const bytes = getFreshBytes();
       if (!bytes) return;
-      const watermarkedBytes = await addWatermark(bytes, watermarkText, {
-        opacity: watermarkOpacity,
-        fontSize: watermarkFontSize,
+      const watermarkedBytes = await addWatermark(bytes, options.text, {
+        opacity: options.opacity,
+        fontSize: options.fontSize,
       });
       const timestamp = new Date().toISOString().slice(0, 10);
       saveAs(
         new Blob([watermarkedBytes.buffer as ArrayBuffer], { type: 'application/pdf' }),
         `watermarked_${timestamp}.pdf`
       );
-      setShowWatermarkModal(false);
+      setActiveModal(null);
     } catch (err) {
       console.error('Watermark failed:', err);
       setOperationError('Échec de l\'ajout du filigrane.');
     } finally {
       setIsProcessing(false);
     }
-  }, [getFreshBytes, watermarkText, watermarkOpacity, watermarkFontSize]);
+  }, [getFreshBytes]);
 
   const handleAddPageNumbers = useCallback(async () => {
     setIsProcessing(true);
@@ -594,8 +588,8 @@ export function Editor() {
         { label: 'Nouveau', shortcut: '', onClick: () => { if (hasFile && window.confirm('Voulez-vous vraiment réinitialiser ?')) reset(); }, disabled: !hasFile },
         { label: 'Sauvegarder', shortcut: '⌘S', onClick: savePdf, disabled: !hasFile || isSaving },
         { type: 'separator', label: '', onClick: () => {} },
-        { label: 'Fusionner des fichiers…', onClick: () => setShowMergeModal(true), disabled: !hasFile },
-        { label: 'Diviser le PDF…', onClick: () => setShowSplitModal(true), disabled: !hasFile },
+        { label: 'Fusionner des fichiers…', onClick: () => setActiveModal('merge'), disabled: !hasFile },
+        { label: 'Diviser le PDF…', onClick: () => setActiveModal('split'), disabled: !hasFile },
         { type: 'separator', label: '', onClick: () => {} },
         { label: 'Exporter en images (PNG)', onClick: handleExportImages, disabled: !hasFile },
         { label: 'Exporter en JPEG', onClick: handleExportJpeg, disabled: !hasFile },
@@ -667,11 +661,11 @@ export function Editor() {
         { label: 'Rotation de page', onClick: handleRotatePage, disabled: !hasFile },
         { label: 'Compresser le PDF', onClick: handleCompress, disabled: !hasFile },
         { type: 'separator', label: '', onClick: () => {} },
-        { label: 'Filigrane…', onClick: () => setShowWatermarkModal(true), disabled: !hasFile },
+        { label: 'Filigrane…', onClick: () => setActiveModal('watermark'), disabled: !hasFile },
         { label: 'Numéroter les pages', onClick: handleAddPageNumbers, disabled: !hasFile },
         { label: 'Recadrer la page', onClick: handleCropPage, disabled: !hasFile },
         { type: 'separator', label: '', onClick: () => {} },
-        { label: 'Protection mot de passe…', onClick: () => setShowPasswordModal(true), disabled: !hasFile },
+        { label: 'Protection mot de passe…', onClick: () => setActiveModal('password'), disabled: !hasFile },
       ],
     },
     {
@@ -713,14 +707,14 @@ export function Editor() {
         onToggleDarkMode={() => setDarkMode(isDark ? 'light' : 'dark')}
         onPreview={handlePreview}
         annotationCount={state.annotations.length}
-        onMerge={() => setShowMergeModal(true)}
-        onSplit={() => setShowSplitModal(true)}
+        onMerge={() => setActiveModal('merge')}
+        onSplit={() => setActiveModal('split')}
         onExportImages={handleExportImages}
-        onPasswordProtect={() => setShowPasswordModal(true)}
+        onPasswordProtect={() => setActiveModal('password')}
         onOcr={handleOcr}
         onRotatePage={handleRotatePage}
         onCompress={handleCompress}
-        onWatermark={() => setShowWatermarkModal(true)}
+        onWatermark={() => setActiveModal('watermark')}
         onAddPageNumbers={handleAddPageNumbers}
         onCropPage={handleCropPage}
         onExportJpeg={handleExportJpeg}
@@ -849,114 +843,38 @@ export function Editor() {
         onSubmit={handleTextSubmit}
       />
 
-      {/* Merge Modal */}
-      <div className={`modal ${showMergeModal ? 'modal-open' : ''}`} role="dialog" aria-modal="true" aria-label="Fusionner des fichiers">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h2>Fusionner des fichiers</h2>
-            <button className="modal-close" onClick={() => setShowMergeModal(false)} aria-label="Fermer">×</button>
-          </div>
-          <div className="modal-body">
-            <p>Sélectionnez les fichiers PDF, images (PNG, JPG, WEBP) ou documents (TXT, DOCX) à fusionner ensemble.</p>
-            <input
-              type="file"
-              multiple
-              accept={ACCEPTED_EXTENSIONS}
-              onChange={(e) => setMergeFiles(Array.from(e.target.files || []))}
-              className="file-input"
-              disabled={isConverting}
-            />
-            {mergeFiles.length > 0 && (
-              <div className="file-list">
-                {mergeFiles.map((f) => (
-                  <div key={f.name} className="file-item">
-                    <span className="file-item-icon">{isPdfFile(f) ? '📄' : f.type.startsWith('image/') ? '🖼️' : '📝'}</span>
-                    {f.name}
-                    <span className="file-item-size">({(f.size / 1024).toFixed(0)} Ko)</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {isConverting && (
-              <div className="converting-indicator">
-                <span className="loading-spinner" /> Conversion et fusion en cours...
-              </div>
-            )}
-          </div>
-          <div className="modal-footer">
-            <button className="btn-secondary" onClick={() => setShowMergeModal(false)} disabled={isConverting}>Annuler</button>
-            <button className="btn-primary" onClick={handleMerge} disabled={mergeFiles.length === 0 || isConverting}>
-              {isConverting ? 'Conversion...' : 'Fusionner'}
-            </button>
-          </div>
-        </div>
-      </div>
+      {activeModal === 'merge' && (
+        <MergeModal
+          isProcessing={isConverting}
+          onClose={() => setActiveModal(null)}
+          onMerge={handleMerge}
+        />
+      )}
 
-      {/* Split Modal */}
-      <div className={`modal ${showSplitModal ? 'modal-open' : ''}`} role="dialog" aria-modal="true" aria-label="Diviser le PDF">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h2>Diviser le PDF</h2>
-            <button className="modal-close" onClick={() => setShowSplitModal(false)} aria-label="Fermer">×</button>
-          </div>
-          <div className="modal-body">
-            <label>
-              Page de départ (1-{state.numPages}):
-              <input type="number" min="1" max={state.numPages} value={splitRange.start}
-                onChange={(e) => setSplitRange({ ...splitRange, start: parseInt(e.target.value) || 1 })} className="input-field" />
-            </label>
-            <label>
-              Page de fin (1-{state.numPages}):
-              <input type="number" min="1" max={state.numPages} value={splitRange.end}
-                onChange={(e) => setSplitRange({ ...splitRange, end: parseInt(e.target.value) || 1 })} className="input-field" />
-            </label>
-          </div>
-          <div className="modal-footer">
-            <button className="btn-secondary" onClick={() => setShowSplitModal(false)}>Annuler</button>
-            <button className="btn-primary" onClick={handleSplit} disabled={splitRange.start > splitRange.end}>Diviser</button>
-          </div>
-        </div>
-      </div>
+      {activeModal === 'split' && (
+        <SplitModal
+          numPages={state.numPages}
+          onClose={() => setActiveModal(null)}
+          onSplit={handleSplit}
+        />
+      )}
 
-      {/* Password Modal */}
-      <div className={`modal ${showPasswordModal ? 'modal-open' : ''}`} role="dialog" aria-modal="true" aria-label="Protéger par mot de passe">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h2>Protéger par mot de passe</h2>
-            <button className="modal-close" onClick={() => setShowPasswordModal(false)} aria-label="Fermer">×</button>
-          </div>
-          <div className="modal-body">
-            <label>
-              Mot de passe:
-              <input type="password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)}
-                className="input-field" placeholder="Entrez le mot de passe" />
-            </label>
-          </div>
-          <div className="modal-footer">
-            <button className="btn-secondary" onClick={() => setShowPasswordModal(false)}>Annuler</button>
-            <button className="btn-primary" onClick={handlePasswordProtect} disabled={!passwordInput}>Protéger</button>
-          </div>
-        </div>
-      </div>
+      {activeModal === 'password' && (
+        <PasswordModal
+          onClose={() => setActiveModal(null)}
+          onProtect={handlePasswordProtect}
+        />
+      )}
 
-      {/* OCR Result Modal */}
-      <div className={`modal ${showOcrResult ? 'modal-open' : ''}`} role="dialog" aria-modal="true" aria-label="Résultat OCR">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h2>Résultat OCR</h2>
-            <button className="modal-close" onClick={() => setShowOcrResult(null)} aria-label="Fermer">×</button>
-          </div>
-          <div className="modal-body">
-            <textarea readOnly value={showOcrResult || ''} className="textarea-field" rows={10} />
-          </div>
-          <div className="modal-footer">
-            <button className="btn-primary" onClick={() => { if (showOcrResult) navigator.clipboard.writeText(showOcrResult); }}>Copier</button>
-            <button className="btn-secondary" onClick={() => setShowOcrResult(null)}>Fermer</button>
-          </div>
-        </div>
-      </div>
+      {activeModal === 'watermark' && (
+        <WatermarkModal
+          onClose={() => setActiveModal(null)}
+          onApply={handleWatermark}
+        />
+      )}
 
-      {/* Search Bar */}
+      <OcrResultModal text={ocrResult} onClose={() => setOcrResult(null)} />
+
       <SearchBar
         pdfBytes={state.pdfBytes}
         numPages={state.numPages}
@@ -965,75 +883,19 @@ export function Editor() {
         onClose={() => setShowSearch(false)}
       />
 
-      {/* Watermark Modal */}
-      <div className={`modal ${showWatermarkModal ? 'modal-open' : ''}`} role="dialog" aria-modal="true" aria-label="Ajouter un filigrane">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h2>Ajouter un filigrane</h2>
-            <button className="modal-close" onClick={() => setShowWatermarkModal(false)} aria-label="Fermer">×</button>
-          </div>
-          <div className="modal-body">
-            <label>
-              Texte du filigrane:
-              <input type="text" value={watermarkText} onChange={(e) => setWatermarkText(e.target.value)}
-                className="input-field" placeholder="Ex: CONFIDENTIEL" />
-            </label>
-            <label>
-              Opacité ({Math.round(watermarkOpacity * 100)}%):
-              <input type="range" min="0.05" max="1" step="0.05" value={watermarkOpacity}
-                onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))} className="input-range" />
-            </label>
-            <label>
-              Taille de police:
-              <input type="number" min="10" max="200" value={watermarkFontSize}
-                onChange={(e) => setWatermarkFontSize(parseInt(e.target.value) || 50)} className="input-field" />
-            </label>
-          </div>
-          <div className="modal-footer">
-            <button className="btn-secondary" onClick={() => setShowWatermarkModal(false)}>Annuler</button>
-            <button className="btn-primary" onClick={handleWatermark} disabled={!watermarkText.trim()}>Appliquer</button>
-          </div>
-        </div>
-      </div>
-
-      {/* Preview Modal */}
-      {showPreview && (
-        <div className="modal modal-open" role="dialog" aria-modal="true" aria-label="Aperçu du document">
-          <div className="modal-content modal-large">
-            <div className="modal-header">
-              <h2>Aperçu du document</h2>
-              <button className="modal-close" onClick={() => setShowPreview(false)} aria-label="Fermer">×</button>
-            </div>
-            <div className="modal-body">
-              {state.pdfBytes && (
-                <PdfViewer
-                  pdfBytes={state.pdfBytes}
-                  pdfUrl={state.pdfUrl}
-                  getFreshBytes={getFreshBytes}
-                  currentPage={state.currentPage}
-                  scale={1}
-                  annotations={state.annotations}
-                  activeTool="select"
-                  onAddAnnotation={() => ''}
-                  onUpdateAnnotation={() => {}}
-                  onDeleteAnnotation={() => {}}
-                  onOpenSignature={() => {}}
-                  onOpenTextInput={() => {}}
-                  textColor={textColor}
-                  fontSize={fontSize}
-                  fontFamily={fontFamily}
-                  selectedAnnotationId={null}
-                  onSelectionChange={() => {}}
-                  stampType={stampType}
-                />
-              )}
-            </div>
-            <div className="modal-footer">
-              <button className="btn-secondary" onClick={() => setShowPreview(false)}>Fermer</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PreviewModal
+        isOpen={activeModal === 'preview'}
+        pdfBytes={state.pdfBytes}
+        pdfUrl={state.pdfUrl}
+        getFreshBytes={getFreshBytes}
+        currentPage={state.currentPage}
+        annotations={state.annotations}
+        textColor={textColor}
+        fontSize={fontSize}
+        fontFamily={fontFamily}
+        stampType={stampType}
+        onClose={() => setActiveModal(null)}
+      />
     </div>
   );
 }
