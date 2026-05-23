@@ -1,6 +1,9 @@
 import { PDFDocument, rgb, StandardFonts, degrees } from 'pdf-lib';
 import { pdfjsLib as pdfjs } from './pdfWorker';
-import { createWorker } from 'tesseract.js';
+
+// tesseract is dynamically imported inside runOcr — keeps it (and its
+// language-data CDN bootstrapping) out of the initial bundle for users
+// who never run OCR.
 
 export async function mergePdfs(files: File[]): Promise<Uint8Array> {
   const mergedDoc = await PDFDocument.create();
@@ -105,6 +108,7 @@ export async function protectPdf(
 }
 
 export async function runOcr(imageBlob: Blob): Promise<string> {
+  const { createWorker } = await import('tesseract.js');
   const worker = await createWorker('eng');
   const imageUrl = URL.createObjectURL(imageBlob);
 

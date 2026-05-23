@@ -1,13 +1,16 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { usePdfEditor } from '../hooks/usePdfEditor';
 import type { FontFamily, ThemeMode } from '../types';
 import { Toolbar } from './Toolbar';
 import { FileDropzone } from './FileDropzone';
 import { PdfViewer } from './PdfViewer';
-import { SignatureModal } from './SignatureModal';
 import { TextInputModal } from './TextInputModal';
 import PageThumbnails from './PageThumbnails';
-import AnnotationPanel from './AnnotationPanel';
+
+// Lazy-load heavy/rarely-used panels so their code (and react-signature-canvas
+// for SignatureModal) is only fetched when the user actually opens them.
+const SignatureModal = lazy(() => import('./SignatureModal').then(m => ({ default: m.SignatureModal })));
+const AnnotationPanel = lazy(() => import('./AnnotationPanel'));
 import {
   splitPdf,
   deletePage,
@@ -814,23 +817,31 @@ export function Editor() {
           )}
         </div>
 
-        <AnnotationPanel
-          annotations={state.annotations}
-          currentPage={state.currentPage}
-          numPages={state.numPages}
-          selectedId={selectedAnnotationId}
-          onSelectAnnotation={handleSelectAnnotation}
-          onDeleteAnnotation={handleDeleteAnnotation}
-          isOpen={showAnnotationPanel}
-          onToggle={() => setShowAnnotationPanel(!showAnnotationPanel)}
-        />
+        {showAnnotationPanel && (
+          <Suspense fallback={null}>
+            <AnnotationPanel
+              annotations={state.annotations}
+              currentPage={state.currentPage}
+              numPages={state.numPages}
+              selectedId={selectedAnnotationId}
+              onSelectAnnotation={handleSelectAnnotation}
+              onDeleteAnnotation={handleDeleteAnnotation}
+              isOpen={showAnnotationPanel}
+              onToggle={() => setShowAnnotationPanel(!showAnnotationPanel)}
+            />
+          </Suspense>
+        )}
       </div>
 
-      <SignatureModal
-        isOpen={signatureCallback !== null}
-        onClose={() => setSignatureCallback(null)}
-        onSave={handleSignatureSave}
-      />
+      {signatureCallback !== null && (
+        <Suspense fallback={null}>
+          <SignatureModal
+            isOpen={true}
+            onClose={() => setSignatureCallback(null)}
+            onSave={handleSignatureSave}
+          />
+        </Suspense>
+      )}
 
       <TextInputModal
         isOpen={textInputCallback !== null}

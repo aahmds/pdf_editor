@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, PDFFont } from 'pdf-lib';
-import mammoth from 'mammoth';
+
+// mammoth is dynamically imported in docxToPdf (~250 KB of deps avoided
+// in the initial bundle for users who never convert a DOCX).
 
 // Accepted file extensions and MIME types
 export const ACCEPTED_FORMATS = {
@@ -173,6 +175,7 @@ export async function textToPdf(file: File): Promise<Uint8Array> {
 }
 
 export async function docxToPdf(file: File): Promise<Uint8Array> {
+  const { default: mammoth } = await import('mammoth');
   const arrayBuffer = await file.arrayBuffer();
   const result = await mammoth.extractRawText({ arrayBuffer });
   const text = result.value;
