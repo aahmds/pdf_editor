@@ -1,4 +1,5 @@
 import { Editor } from './components/Editor';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './App.css';
 
 function App() {
@@ -8,7 +9,9 @@ function App() {
         <h1>PDF Editor</h1>
       </header>
       <main>
-        <Editor />
+        <ErrorBoundary>
+          <Editor />
+        </ErrorBoundary>
       </main>
     </div>
   );

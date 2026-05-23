@@ -1,12 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePdfEditor } from './usePdfEditor';
+import type { TextAnnotation } from '../types';
 
 // Mock pdfUtils
 vi.mock('../utils/pdfUtils', () => ({
   applyAnnotations: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
   downloadPdf: vi.fn(),
 }));
+
+// Helper: builds a fully-typed TextAnnotation draft with sensible defaults
+// so tests don't have to repeat all required fields of the variant.
+const textDraft = (
+  overrides: Partial<Omit<TextAnnotation, 'id' | 'type'>> = {}
+): Omit<TextAnnotation, 'id'> => ({
+  type: 'text',
+  page: 0,
+  x: 10,
+  y: 20,
+  width: 100,
+  height: 20,
+  content: 'Hello',
+  fontSize: 14,
+  fontColor: '#000000',
+  fontFamily: 'Helvetica',
+  ...overrides,
+});
 
 describe('usePdfEditor', () => {
   beforeEach(() => {
@@ -101,21 +120,11 @@ describe('usePdfEditor', () => {
     const { result } = renderHook(() => usePdfEditor());
 
     act(() => {
-      result.current.addAnnotation({
-        type: 'text',
-        page: 0,
-        x: 10,
-        y: 20,
-        width: 100,
-        height: 20,
-        content: 'Hello',
-        fontSize: 14,
-        fontColor: '#000000',
-      });
+      result.current.addAnnotation(textDraft());
     });
 
     expect(result.current.state.annotations).toHaveLength(1);
-    expect(result.current.state.annotations[0].content).toBe('Hello');
+    expect((result.current.state.annotations[0] as TextAnnotation).content).toBe('Hello');
     expect(result.current.state.annotations[0].id).toBeDefined();
   });
 
@@ -124,22 +133,14 @@ describe('usePdfEditor', () => {
     let id: string;
 
     act(() => {
-      id = result.current.addAnnotation({
-        type: 'text',
-        page: 0,
-        x: 10,
-        y: 20,
-        width: 100,
-        height: 20,
-        content: 'Hello',
-      });
+      id = result.current.addAnnotation(textDraft());
     });
 
     act(() => {
       result.current.updateAnnotation(id!, { content: 'Updated' });
     });
 
-    expect(result.current.state.annotations[0].content).toBe('Updated');
+    expect((result.current.state.annotations[0] as TextAnnotation).content).toBe('Updated');
   });
 
   it('should delete an annotation', () => {
@@ -147,15 +148,7 @@ describe('usePdfEditor', () => {
     let id: string;
 
     act(() => {
-      id = result.current.addAnnotation({
-        type: 'text',
-        page: 0,
-        x: 10,
-        y: 20,
-        width: 100,
-        height: 20,
-        content: 'Hello',
-      });
+      id = result.current.addAnnotation(textDraft());
     });
 
     expect(result.current.state.annotations).toHaveLength(1);
@@ -171,15 +164,7 @@ describe('usePdfEditor', () => {
     const { result } = renderHook(() => usePdfEditor());
 
     act(() => {
-      result.current.addAnnotation({
-        type: 'text',
-        page: 0,
-        x: 10,
-        y: 20,
-        width: 100,
-        height: 20,
-        content: 'Hello',
-      });
+      result.current.addAnnotation(textDraft());
     });
 
     act(() => {

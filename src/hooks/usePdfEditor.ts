@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useReducer, useEffect } from 'react';
-import type { PDFState, Annotation, Tool } from '../types';
+import type { PDFState, Annotation, AnnotationDraft, Tool } from '../types';
 import { applyAnnotations, downloadPdf } from '../utils/pdfUtils';
 
 const initialState: PDFState = {
@@ -112,17 +112,39 @@ export function usePdfEditor() {
       const pdfUrl = URL.createObjectURL(blob);
       pdfUrlRef.current = pdfUrl;
 
-      // Try to restore autosaved annotations
+      // Try to restore autosaved annotations.
+      // localStorage is user-writable + survives across deploys, so we never
+      // trust its content blindly: validate shape and bail to empty on miss.
       let restoredAnnotations: Annotation[] = [];
       try {
         const saved = localStorage.getItem(AUTOSAVE_KEY);
         if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed.fileName === file.name) {
-            restoredAnnotations = parsed.annotations;
+          const parsed: unknown = JSON.parse(saved);
+          if (
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            (parsed as { fileName?: unknown }).fileName === file.name &&
+            Array.isArray((parsed as { annotations?: unknown }).annotations)
+          ) {
+            // Only keep entries that look like a real annotation. Each variant
+            // is required to have id/type/page/x/y/width/height — the cheapest
+            // sanity check that catches data corruption without a full schema.
+            const items = (parsed as { annotations: unknown[] }).annotations;
+            restoredAnnotations = items.filter(
+              (a): a is Annotation =>
+                typeof a === 'object' &&
+                a !== null &&
+                typeof (a as Annotation).id === 'string' &&
+                typeof (a as Annotation).type === 'string' &&
+                typeof (a as Annotation).page === 'number' &&
+                typeof (a as Annotation).x === 'number' &&
+                typeof (a as Annotation).y === 'number' &&
+                typeof (a as Annotation).width === 'number' &&
+                typeof (a as Annotation).height === 'number'
+            );
           }
         }
-      } catch { /* ignore */ }
+      } catch { /* ignore corrupted localStorage */ }
 
       // numPages will be set by PdfViewer after it loads the document
       // pdfBytes kept as a lightweight marker (1 byte) — real data in originalBytesRef
@@ -175,16 +197,19 @@ export function usePdfEditor() {
     }));
   }, []);
 
-  const addAnnotation = useCallback((annotation: Omit<Annotation, 'id'>) => {
-    const id = crypto.randomUUID();
-    const newAnnotations = [...history.present, { ...annotation, id }];
-    dispatchHistory({ type: 'SET', annotations: newAnnotations });
-    return id;
-  }, [history.present]);
+  const addAnnotation = useCallback(
+    (annotation: AnnotationDraft): string => {
+      const id = crypto.randomUUID();
+      const created = { ...annotation, id } as Annotation;
+      dispatchHistory({ type: 'SET', annotations: [...history.present, created] });
+      return id;
+    },
+    [history.present]
+  );
 
   const updateAnnotation = useCallback((id: string, updates: Partial<Annotation>) => {
     const newAnnotations = history.present.map((a) =>
-      a.id === id ? { ...a, ...updates } : a
+      a.id === id ? ({ ...a, ...updates } as Annotation) : a
     );
     dispatchHistory({ type: 'SET', annotations: newAnnotations });
   }, [history.present]);

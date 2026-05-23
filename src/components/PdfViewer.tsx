@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { pdfjsLib } from '../utils/pdfWorker';
-import type { Annotation, Tool, FontFamily } from '../types';
+import type { Annotation, Tool, FontFamily, StampType, AnnotationDraft } from '../types';
 import DrawingCanvas from './DrawingCanvas';
 
 interface PdfViewerProps {
@@ -11,7 +11,7 @@ interface PdfViewerProps {
   scale: number;
   annotations: Annotation[];
   activeTool: Tool;
-  onAddAnnotation: (annotation: Omit<Annotation, 'id'>) => string;
+  onAddAnnotation: (annotation: AnnotationDraft) => string;
   onUpdateAnnotation: (id: string, updates: Partial<Annotation>) => void;
   onDeleteAnnotation: (id: string) => void;
   onOpenSignature: (callback: (dataUrl: string) => void) => void;
@@ -185,7 +185,6 @@ export function PdfViewer({
           y,
           width: 16 / scale,
           height: 16 / scale,
-          content: '',
           checked: true,
         });
         break;
@@ -215,7 +214,6 @@ export function PdfViewer({
           y,
           width: 18 / scale,
           height: 18 / scale,
-          content: '',
           checked: false,
         });
         break;
@@ -259,7 +257,6 @@ export function PdfViewer({
               y,
               width: 200 / scale,
               height: 150 / scale,
-              content: '',
               imageDataUrl: dataUrl,
             });
           };
@@ -276,8 +273,7 @@ export function PdfViewer({
           y,
           width: 180 / scale,
           height: 50 / scale,
-          content: '',
-          stampType,
+          stampType: stampType as StampType,
         });
         break;
       }
@@ -333,16 +329,11 @@ export function PdfViewer({
     const height = Math.abs(redactCurrent.y - redactStart.y);
 
     if (width > 5 && height > 5) {
-      onAddAnnotation({
-        type: activeTool === 'highlight' ? 'highlight' : 'redact',
-        page: currentPage,
-        x,
-        y,
-        width,
-        height,
-        content: '',
-        highlightColor: activeTool === 'highlight' ? '#FFFF00' : undefined,
-      });
+      if (activeTool === 'highlight') {
+        onAddAnnotation({ type: 'highlight', page: currentPage, x, y, width, height, highlightColor: '#FFFF00' });
+      } else {
+        onAddAnnotation({ type: 'redact', page: currentPage, x, y, width, height });
+      }
     }
 
     setRedactStart(null);

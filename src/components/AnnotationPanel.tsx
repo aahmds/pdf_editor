@@ -1,6 +1,35 @@
 import React, { useState } from 'react';
 import type { Annotation } from '../types';
 
+// Returns a human-readable short label for the panel preview, picking the
+// field that makes sense for each variant (no `content` exists on
+// checkbox / redact / highlight / image / stamp).
+function describe(a: Annotation): string {
+  switch (a.type) {
+    case 'text':
+    case 'form-text':
+    case 'sticky-note':
+      return a.content || '—';
+    case 'form-dropdown':
+      return a.content || a.options[0] || '—';
+    case 'signature':
+      return 'Signature';
+    case 'drawing':
+      return 'Dessin';
+    case 'image':
+      return 'Image';
+    case 'checkbox':
+    case 'form-checkbox':
+      return a.checked ? 'Coché' : 'Non coché';
+    case 'redact':
+      return 'Caviardage';
+    case 'highlight':
+      return 'Surlignage';
+    case 'stamp':
+      return a.stampType;
+  }
+}
+
 interface AnnotationPanelProps {
   annotations: Annotation[];
   currentPage: number;
@@ -119,7 +148,7 @@ const AnnotationPanel: React.FC<AnnotationPanelProps> = ({
 
                           <span className="annotation-panel-item-content">
                             <span className="annotation-panel-item-text">
-                              {truncate(annotation.content, 20)}
+                              {truncate(describe(annotation), 20)}
                             </span>
                             <span className="annotation-panel-item-position">
                               x:{Math.round(annotation.x)} y:{Math.round(annotation.y)}

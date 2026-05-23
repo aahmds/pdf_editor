@@ -1,6 +1,6 @@
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { pdfjsLib } from './pdfWorker';
-import type { Annotation } from '../types';
+import { type Annotation, assertNever } from '../types';
 
 export async function loadPdfFile(file: File): Promise<Uint8Array> {
   const arrayBuffer = await file.arrayBuffer();
@@ -252,6 +252,11 @@ export async function applyAnnotations(
             color: rgb(0.5, 0.4, 0),
           });
           break;
+
+        default:
+          // Compile-time exhaustiveness: if a new annotation variant is added
+          // to the union, TypeScript will error here until it's handled.
+          assertNever(annotation);
       }
     } catch (annotationError) {
       console.error(`Error processing annotation ${annotation.id}:`, annotationError);

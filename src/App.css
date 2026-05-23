@@ -1889,3 +1889,55 @@ main {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- ErrorBoundary fallback --- */
+.error-boundary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 2rem;
+}
+.error-boundary-card {
+  max-width: 560px;
+  padding: 2rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--danger-color);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+}
+.error-boundary-card h2 {
+  color: var(--danger-color);
+  margin-top: 0;
+}
+.error-boundary-recovery {
+  padding: 0.75rem 1rem;
+  background: rgba(16, 185, 129, 0.08);
+  border-left: 3px solid var(--success);
+  border-radius: 4px;
+  color: var(--text-primary);
+}
+.error-boundary-details {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  background: var(--bg-canvas);
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+.error-boundary-details pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0.5rem 0;
+}
+.error-boundary-btn {
+  padding: 0.625rem 1.25rem;
+  background: var(--primary);
+  color: var(--text-on-primary);
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.error-boundary-btn:hover {
+  background: var(--primary-hover);
+}

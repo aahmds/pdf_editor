@@ -57,6 +57,13 @@ export default defineConfig({
         open: false,
       }),
   ],
+  // Strip dev-only console.log/debug/info/warn from production bundles.
+  // `pure` only takes effect once esbuild minifies (i.e. in `vite build`),
+  // so dev runs keep them. console.error is preserved for ErrorBoundary
+  // and intentional error reporting.
+  esbuild: {
+    pure: ['console.log', 'console.debug', 'console.info', 'console.warn'],
+  },
   build: {
     rollupOptions: {
       output: {

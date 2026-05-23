@@ -1,20 +1,25 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import AnnotationPanel from './AnnotationPanel';
-import type { Annotation } from '../types';
+import type { Annotation, TextAnnotation } from '../types';
+
+// Helper: build a fully-typed text Annotation with sane defaults so tests
+// don't repeat every required field of the variant.
+const text = (overrides: Partial<TextAnnotation> = {}): TextAnnotation => ({
+  id: 'text-' + Math.random().toString(36).slice(2, 7),
+  type: 'text',
+  page: 0,
+  x: 0, y: 0, width: 100, height: 20,
+  content: 'Sample text annotation',
+  fontSize: 14,
+  fontColor: '#000000',
+  fontFamily: 'Helvetica',
+  ...overrides,
+});
 
 describe('AnnotationPanel', () => {
   const mockAnnotations: Annotation[] = [
-    {
-      id: 'anno-1',
-      type: 'text',
-      page: 0,
-      x: 100,
-      y: 150,
-      width: 200,
-      height: 50,
-      content: 'Sample text annotation',
-    },
+    text({ id: 'anno-1', x: 100, y: 150, width: 200, height: 50 }),
     {
       id: 'anno-2',
       type: 'signature',
@@ -33,7 +38,7 @@ describe('AnnotationPanel', () => {
       y: 400,
       width: 30,
       height: 30,
-      content: 'Check this',
+      checked: true,
     },
   ];
 
@@ -267,7 +272,7 @@ describe('AnnotationPanel', () => {
         />
       );
 
-      const page2Item = screen.getByText('Check this').closest('li');
+      const page2Item = screen.getByText('Coché').closest('li');
       fireEvent.click(page2Item!);
 
       expect(mockOnSelectAnnotation).toHaveBeenCalledWith('anno-3', 1);
@@ -355,7 +360,7 @@ describe('AnnotationPanel', () => {
       });
       expect(confirmButton).toBeInTheDocument();
 
-      const secondItem = screen.getByText('Signature here').closest('li');
+      const secondItem = screen.getByText('Signature').closest('li');
       fireEvent.click(secondItem!);
 
       const allDeleteButtons = screen.getAllByRole('button', {
@@ -421,7 +426,7 @@ describe('AnnotationPanel', () => {
       const firstItem = screen.getByText('Sample text annotati…').closest('li');
       expect(firstItem).not.toHaveClass('annotation-panel-item--selected');
 
-      const secondItem = screen.getByText('Signature here').closest('li');
+      const secondItem = screen.getByText('Signature').closest('li');
       expect(secondItem).toHaveClass('annotation-panel-item--selected');
     });
 
@@ -470,16 +475,7 @@ describe('AnnotationPanel', () => {
     });
 
     it('displays dash for empty content', () => {
-      const annotationWithEmptyContent: Annotation = {
-        id: 'anno-empty',
-        type: 'text',
-        page: 0,
-        x: 0,
-        y: 0,
-        width: 100,
-        height: 30,
-        content: '',
-      };
+      const annotationWithEmptyContent = text({ id: 'anno-empty', width: 100, height: 30, content: '' });
 
       render(
         <AnnotationPanel
@@ -501,16 +497,7 @@ describe('AnnotationPanel', () => {
   describe('edge cases', () => {
     it('handles annotations with very long content', () => {
       const longContent = 'a'.repeat(50);
-      const annotationWithLongContent: Annotation = {
-        id: 'anno-long',
-        type: 'text',
-        page: 0,
-        x: 0,
-        y: 0,
-        width: 100,
-        height: 30,
-        content: longContent,
-      };
+      const annotationWithLongContent = text({ id: 'anno-long', width: 100, height: 30, content: longContent });
 
       render(
         <AnnotationPanel
@@ -530,36 +517,9 @@ describe('AnnotationPanel', () => {
 
     it('handles single page with multiple annotations', () => {
       const singlePageAnnotations: Annotation[] = [
-        {
-          id: 'anno-a',
-          type: 'text',
-          page: 0,
-          x: 10,
-          y: 20,
-          width: 100,
-          height: 30,
-          content: 'First',
-        },
-        {
-          id: 'anno-b',
-          type: 'text',
-          page: 0,
-          x: 30,
-          y: 40,
-          width: 100,
-          height: 30,
-          content: 'Second',
-        },
-        {
-          id: 'anno-c',
-          type: 'text',
-          page: 0,
-          x: 50,
-          y: 60,
-          width: 100,
-          height: 30,
-          content: 'Third',
-        },
+        text({ id: 'anno-a', x: 10, y: 20, width: 100, height: 30, content: 'First' }),
+        text({ id: 'anno-b', x: 30, y: 40, width: 100, height: 30, content: 'Second' }),
+        text({ id: 'anno-c', x: 50, y: 60, width: 100, height: 30, content: 'Third' }),
       ];
 
       render(
@@ -583,26 +543,8 @@ describe('AnnotationPanel', () => {
 
     it('handles multiple pages with sparse annotations', () => {
       const sparseAnnotations: Annotation[] = [
-        {
-          id: 'anno-sparse-1',
-          type: 'text',
-          page: 0,
-          x: 0,
-          y: 0,
-          width: 100,
-          height: 30,
-          content: 'First note',
-        },
-        {
-          id: 'anno-sparse-5',
-          type: 'text',
-          page: 4,
-          x: 0,
-          y: 0,
-          width: 100,
-          height: 30,
-          content: 'Last note',
-        },
+        text({ id: 'anno-sparse-1', width: 100, height: 30, content: 'First note' }),
+        text({ id: 'anno-sparse-5', page: 4, width: 100, height: 30, content: 'Last note' }),
       ];
 
       render(
