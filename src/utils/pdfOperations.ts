@@ -99,17 +99,19 @@ export async function exportPageAsImage(
 
 export async function protectPdf(
   pdfBytes: Uint8Array,
-  _password: string
+  password: string
 ): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.load(pdfBytes);
-  // pdf-lib doesn't natively support encryption — save with object streams
-  // and add password metadata (actual encryption requires external library)
-  return pdfDoc.save({ useObjectStreams: true });
+  // pdf-lib ne supporte pas le chiffrement — on passe par le fork @cantoo/pdf-lib
+  // (import dynamique : chargé uniquement quand l'utilisateur protège un PDF).
+  const { PDFDocument: EncryptablePDFDocument } = await import('@cantoo/pdf-lib');
+  const pdfDoc = await EncryptablePDFDocument.load(pdfBytes);
+  pdfDoc.encrypt({ userPassword: password, ownerPassword: password });
+  return pdfDoc.save({ useObjectStreams: false });
 }
 
-export async function runOcr(imageBlob: Blob): Promise<string> {
+export async function runOcr(imageBlob: Blob, lang: string = 'fra+eng'): Promise<string> {
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker('eng');
+  const worker = await createWorker(lang);
   const imageUrl = URL.createObjectURL(imageBlob);
 
   try {

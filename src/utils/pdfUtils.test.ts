@@ -1,17 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getPageCount, downloadPdf } from './pdfUtils';
-
-// Mock pdfWorker (requires DOMMatrix not available in test env)
-vi.mock('./pdfWorker', () => ({
-  pdfjsLib: {
-    getDocument: vi.fn().mockReturnValue({
-      promise: Promise.resolve({
-        numPages: 3,
-        destroy: vi.fn(),
-      }),
-    }),
-  },
-}));
+import { downloadPdf } from './pdfUtils';
 
 // Mock pdf-lib
 vi.mock('pdf-lib', () => ({
@@ -25,17 +13,11 @@ vi.mock('pdf-lib', () => ({
   },
   rgb: vi.fn((r, g, b) => ({ r, g, b })),
   StandardFonts: { Helvetica: 'Helvetica' },
+  PDFHexString: { fromText: vi.fn((t: string) => t) },
+  PDFName: { of: vi.fn((n: string) => n) },
 }));
 
 describe('pdfUtils', () => {
-  describe('getPageCount', () => {
-    it('should return the number of pages', async () => {
-      const bytes = new Uint8Array([1, 2, 3]);
-      const count = await getPageCount(bytes);
-      expect(count).toBe(3);
-    });
-  });
-
   describe('downloadPdf', () => {
     it('should create a download link and click it', () => {
       const clickMock = vi.fn();

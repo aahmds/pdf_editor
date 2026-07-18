@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { convertToPdf, isPdfFile, ACCEPTED_EXTENSIONS } from '../utils/fileConverter';
+import { convertToPdf, isPdfFile, isConvertibleFile, ACCEPTED_EXTENSIONS } from '../utils/fileConverter';
 
 interface FileDropzoneProps {
   onFileSelect: (file: File) => void;
@@ -9,9 +9,7 @@ const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
 
 function validateFile(file: File): string | null {
   if (file.size > MAX_FILE_SIZE) return `Fichier trop volumineux (max ${MAX_FILE_SIZE / 1024 / 1024} Mo)`;
-  const ext = file.name.toLowerCase().split('.').pop();
-  const supportedExts = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'txt', 'docx'];
-  if (!supportedExts.includes(ext || '')) return 'Format non supporté. Formats acceptés: PDF, PNG, JPG, WEBP, TXT, DOCX';
+  if (!isPdfFile(file) && !isConvertibleFile(file)) return 'Format non supporté. Formats acceptés: PDF, PNG, JPG, WEBP, TXT, DOCX';
   return null;
 }
 

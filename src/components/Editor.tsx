@@ -18,6 +18,7 @@ import { PreviewModal } from './modals/PreviewModal';
 const SignatureModal = lazy(() => import('./SignatureModal').then(m => ({ default: m.SignatureModal })));
 const AnnotationPanel = lazy(() => import('./AnnotationPanel'));
 import {
+  mergePdfs,
   splitPdf,
   deletePage,
   reorderPages,
@@ -32,12 +33,11 @@ import {
   exportPageAsJpeg,
 } from '../utils/pdfOperations';
 import { convertToPdf } from '../utils/fileConverter';
-import { addToFileHistory, getFileHistory, clearFileHistory, type FileHistoryEntry } from '../utils/fileHistory';
+import { addToFileHistory, getFileHistory, clearFileHistory, getStoredFile, type FileHistoryEntry } from '../utils/fileHistory';
 import { SearchBar } from './SearchBar';
 import { MenuBar } from './MenuBar';
 import type { MenuGroup } from './MenuBar';
 import { saveAs } from 'file-saver';
-import { PDFDocument } from 'pdf-lib';
 
 export function Editor() {
   const {
@@ -87,6 +87,7 @@ export function Editor() {
   // outside modals also use them — e.g. rotate, compress)
   const [isConverting, setIsConverting] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processingMessage, setProcessingMessage] = useState<string | null>(null);
   const [clipboardAnnotation, setClipboardAnnotation] = useState<typeof state.annotations[0] | null>(null);
 
   // Helper to reload PDF from modified bytes
@@ -98,74 +99,7 @@ export function Editor() {
     [loadFile]
   );
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'z') {
-          e.preventDefault();
-          if (!e.shiftKey) {
-            undo();
-          }
-        } else if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) {
-          e.preventDefault();
-          redo();
-        } else if (e.key === 's') {
-          e.preventDefault();
-          savePdf();
-        } else if (e.key === 'f') {
-          e.preventDefault();
-          setShowSearch(true);
-        } else if (e.key === 'c' && selectedAnnotationId) {
-          e.preventDefault();
-          const ann = state.annotations.find((a) => a.id === selectedAnnotationId);
-          if (ann) setClipboardAnnotation(ann);
-        } else if (e.key === 'v' && clipboardAnnotation) {
-          e.preventDefault();
-          addAnnotation({
-            ...clipboardAnnotation,
-            page: state.currentPage,
-            x: clipboardAnnotation.x + 20,
-            y: clipboardAnnotation.y + 20,
-          });
-        }
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedAnnotationId && activeTool === 'select') {
-          e.preventDefault();
-          deleteAnnotation(selectedAnnotationId);
-          setSelectedAnnotationId(null);
-        }
-      } else if (e.key === 'Escape') {
-        setSelectedAnnotationId(null);
-        setActiveTool('select');
-      } else if (e.key === 'ArrowLeft') {
-        if (state.currentPage > 0) {
-          setCurrentPage(state.currentPage - 1);
-        }
-      } else if (e.key === 'ArrowRight') {
-        if (state.currentPage < state.numPages - 1) {
-          setCurrentPage(state.currentPage + 1);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    selectedAnnotationId,
-    activeTool,
-    state.currentPage,
-    state.numPages,
-    state.annotations,
-    undo,
-    redo,
-    savePdf,
-    deleteAnnotation,
-    setCurrentPage,
-    setActiveTool,
-    clipboardAnnotation,
-    addAnnotation,
-  ]);
+  // Keyboard shortcuts: see useEffect after handlePrint (needs its definition)
 
   // Load file history on mount
   useEffect(() => {
@@ -280,14 +214,16 @@ export function Editor() {
         return true;
       });
 
-      // Convert all selected files to PDF bytes
-      const pdfBytesList: Uint8Array[] = [];
+      // Convert all selected files to PDF (wrapped as File for mergePdfs)
+      const pdfFiles: File[] = [];
       const failedFiles: string[] = [];
 
       for (const file of uniqueFiles) {
         try {
           const pdfBytes = await convertToPdf(file);
-          pdfBytesList.push(pdfBytes);
+          pdfFiles.push(
+            new File([pdfBytes.buffer as ArrayBuffer], file.name, { type: 'application/pdf' })
+          );
         } catch (err) {
           console.error(`Conversion failed for ${file.name}:`, err);
           failedFiles.push(file.name);
@@ -296,18 +232,9 @@ export function Editor() {
       if (failedFiles.length > 0) {
         alert(`Conversion échouée pour: ${failedFiles.join(', ')}. Les autres fichiers seront fusionnés.`);
       }
-      if (pdfBytesList.length < 1) return;
+      if (pdfFiles.length < 1) return;
 
-      // Merge all PDF bytes using pdf-lib
-      const mergedDoc = await PDFDocument.create();
-      for (let i = 0; i < pdfBytesList.length; i++) {
-        const srcDoc = await PDFDocument.load(pdfBytesList[i]);
-        const pages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
-        for (const page of pages) {
-          mergedDoc.addPage(page);
-        }
-      }
-      const mergedBytes = await mergedDoc.save();
+      const mergedBytes = await mergePdfs(pdfFiles);
 
       const timestamp = new Date().toISOString().slice(0, 10);
       saveAs(
@@ -357,10 +284,10 @@ export function Editor() {
       if (!bytes) return;
 
       for (let i = 0; i < state.numPages; i++) {
+        setProcessingMessage(`Export PNG : page ${i + 1}/${state.numPages}…`);
         // exportPageAsImage returns a Blob
         const blob = await exportPageAsImage(bytes, i, 2);
         saveAs(blob, `page_${i + 1}.png`);
-        // progress: ((i + 1) / state.numPages) * 100
       }
 
     } catch (err) {
@@ -368,6 +295,7 @@ export function Editor() {
       setOperationError('Échec de l\'export des images.');
     } finally {
       setIsProcessing(false);
+      setProcessingMessage(null);
     }
   }, [getFreshBytes, state.numPages]);
 
@@ -422,6 +350,16 @@ export function Editor() {
     setFileHistory(getFileHistory());
     await loadFile(file);
   }, [loadFile]);
+
+  // Rouvrir un fichier récent depuis son blob stocké en IndexedDB
+  const handleOpenRecent = useCallback(async (entry: FileHistoryEntry) => {
+    const file = await getStoredFile(entry.name);
+    if (file) {
+      await handleFileSelect(file);
+    } else {
+      alert(`« ${entry.name} » n'est plus disponible. Rouvrez-le manuellement.`);
+    }
+  }, [handleFileSelect]);
 
   // New feature handlers
   const handleRotatePage = useCallback(async () => {
@@ -505,34 +443,26 @@ export function Editor() {
     }
   }, [getFreshBytes]);
 
-  const handleCropPage = useCallback(async () => {
-    setIsProcessing(true);
-    try {
-      const bytes = getFreshBytes();
-      if (!bytes) return;
-      // Crop to 80% center area
-      const tempDoc = await PDFDocument.load(bytes);
-      const page = tempDoc.getPage(state.currentPage);
-      const { width, height } = page.getSize();
-      const margin = 0.1;
-      if (width * (1 - 2 * margin) <= 0 || height * (1 - 2 * margin) <= 0) {
-        alert('Page trop petite pour être recadrée.');
-        return;
+  // L'outil « crop » active une sélection au drag dans PdfViewer ;
+  // la zone choisie arrive ici (coordonnées PDF, origine en haut à gauche).
+  const handleCropSelect = useCallback(
+    async (rect: { x: number; y: number; width: number; height: number }) => {
+      setIsProcessing(true);
+      try {
+        const bytes = getFreshBytes();
+        if (!bytes) return;
+        const croppedBytes = await cropPage(bytes, state.currentPage, rect);
+        await reloadFromBytes(croppedBytes, state.file?.name || 'document.pdf');
+      } catch (err) {
+        console.error('Crop failed:', err);
+        setOperationError('Échec du recadrage.');
+      } finally {
+        setIsProcessing(false);
+        setActiveTool('select');
       }
-      const croppedBytes = await cropPage(bytes, state.currentPage, {
-        x: width * margin,
-        y: height * margin,
-        width: width * (1 - 2 * margin),
-        height: height * (1 - 2 * margin),
-      });
-      await reloadFromBytes(croppedBytes, state.file?.name || 'document.pdf');
-    } catch (err) {
-      console.error('Crop failed:', err);
-      setOperationError('Échec du recadrage.');
-    } finally {
-      setIsProcessing(false);
-    }
-  }, [getFreshBytes, state.currentPage, state.file?.name, reloadFromBytes]);
+    },
+    [getFreshBytes, state.currentPage, state.file?.name, reloadFromBytes, setActiveTool]
+  );
 
   const handleExportJpeg = useCallback(async () => {
     setIsProcessing(true);
@@ -540,6 +470,7 @@ export function Editor() {
       const bytes = getFreshBytes();
       if (!bytes) return;
       for (let i = 0; i < state.numPages; i++) {
+        setProcessingMessage(`Export JPEG : page ${i + 1}/${state.numPages}…`);
         const blob = await exportPageAsJpeg(bytes, i, 2);
         saveAs(blob, `page_${i + 1}.jpg`);
       }
@@ -548,6 +479,7 @@ export function Editor() {
       setOperationError('Échec de l\'export JPEG.');
     } finally {
       setIsProcessing(false);
+      setProcessingMessage(null);
     }
   }, [getFreshBytes, state.numPages]);
 
@@ -577,6 +509,87 @@ export function Editor() {
       setOperationError('Échec de l\'impression.');
     }
   }, [getFreshBytes]);
+
+  // Keyboard shortcuts (placé après handlePrint : le tableau de deps y fait référence)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === 'z') {
+          e.preventDefault();
+          if (!e.shiftKey) {
+            undo();
+          }
+        } else if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          redo();
+        } else if (e.key === 's') {
+          e.preventDefault();
+          savePdf();
+        } else if (e.key === 'f') {
+          e.preventDefault();
+          setShowSearch(true);
+        } else if (e.key === 'p') {
+          e.preventDefault();
+          handlePrint();
+        } else if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          setScale(state.scale + 0.25);
+        } else if (e.key === '-') {
+          e.preventDefault();
+          setScale(state.scale - 0.25);
+        } else if (e.key === 'c' && selectedAnnotationId) {
+          e.preventDefault();
+          const ann = state.annotations.find((a) => a.id === selectedAnnotationId);
+          if (ann) setClipboardAnnotation(ann);
+        } else if (e.key === 'v' && clipboardAnnotation) {
+          e.preventDefault();
+          addAnnotation({
+            ...clipboardAnnotation,
+            page: state.currentPage,
+            x: clipboardAnnotation.x + 20,
+            y: clipboardAnnotation.y + 20,
+          });
+        }
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedAnnotationId && activeTool === 'select') {
+          e.preventDefault();
+          deleteAnnotation(selectedAnnotationId);
+          setSelectedAnnotationId(null);
+        }
+      } else if (e.key === 'Escape') {
+        setSelectedAnnotationId(null);
+        setActiveTool('select');
+      } else if (e.key === 'ArrowLeft') {
+        if (state.currentPage > 0) {
+          setCurrentPage(state.currentPage - 1);
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (state.currentPage < state.numPages - 1) {
+          setCurrentPage(state.currentPage + 1);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    selectedAnnotationId,
+    activeTool,
+    state.currentPage,
+    state.numPages,
+    state.scale,
+    state.annotations,
+    undo,
+    redo,
+    savePdf,
+    setScale,
+    handlePrint,
+    deleteAnnotation,
+    setCurrentPage,
+    setActiveTool,
+    clipboardAnnotation,
+    addAnnotation,
+  ]);
 
   const hasFile = !!state.pdfBytes;
   const isDark = darkMode === 'dark';
@@ -663,7 +676,7 @@ export function Editor() {
         { type: 'separator', label: '', onClick: () => {} },
         { label: 'Filigrane…', onClick: () => setActiveModal('watermark'), disabled: !hasFile },
         { label: 'Numéroter les pages', onClick: handleAddPageNumbers, disabled: !hasFile },
-        { label: 'Recadrer la page', onClick: handleCropPage, disabled: !hasFile },
+        { label: 'Recadrer la page (sélectionnez la zone)', onClick: () => setActiveTool('crop'), disabled: !hasFile },
         { type: 'separator', label: '', onClick: () => {} },
         { label: 'Protection mot de passe…', onClick: () => setActiveModal('password'), disabled: !hasFile },
       ],
@@ -671,7 +684,7 @@ export function Editor() {
     {
       label: 'Aide',
       items: [
-        { label: 'Raccourcis clavier', onClick: () => alert('⌘Z Annuler\n⌘⇧Z Rétablir\n⌘S Sauvegarder\n⌘F Rechercher\n⌘C Copier annotation\n⌘V Coller annotation\nSuppr Supprimer annotation\n← → Navigation pages\nEchap Désélectionner') },
+        { label: 'Raccourcis clavier', onClick: () => alert('⌘Z Annuler\n⌘⇧Z Rétablir\n⌘S Sauvegarder\n⌘F Rechercher\n⌘P Imprimer\n⌘+ Zoom avant\n⌘- Zoom arrière\n⌘C Copier annotation\n⌘V Coller annotation\nSuppr Supprimer annotation\n← → Navigation pages\nEchap Désélectionner') },
         { label: 'Dépôt GitHub', onClick: () => window.open('https://github.com/aahmds/pdf_editor', '_blank') },
         { label: 'À propos de PDF Editor Pro', onClick: () => alert('PDF Editor Pro\nVersion 1.0\n\nÉditeur PDF complet avec annotations, fusion, OCR, et plus.') },
       ],
@@ -716,7 +729,7 @@ export function Editor() {
         onCompress={handleCompress}
         onWatermark={() => setActiveModal('watermark')}
         onAddPageNumbers={handleAddPageNumbers}
-        onCropPage={handleCropPage}
+        onCropPage={() => setActiveTool('crop')}
         onExportJpeg={handleExportJpeg}
         onSearch={() => setShowSearch(true)}
         onPrint={handlePrint}
@@ -764,8 +777,22 @@ export function Editor() {
                   <ul className="file-history-list">
                     {fileHistory.map((entry) => (
                       <li key={entry.name + entry.lastOpened} className="file-history-item">
-                        <span className="file-history-name">{entry.name}</span>
-                        <span className="file-history-size">{(entry.size / 1024).toFixed(0)} Ko</span>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRecent(entry)}
+                          title={`Rouvrir ${entry.name}`}
+                          style={{
+                            all: 'unset',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            width: '100%',
+                          }}
+                        >
+                          <span className="file-history-name">{entry.name}</span>
+                          <span className="file-history-size">{(entry.size / 1024).toFixed(0)} Ko</span>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -783,7 +810,7 @@ export function Editor() {
               {isProcessing && (
                 <div className="processing-overlay">
                   <span className="loading-spinner" />
-                  <p>Traitement en cours...</p>
+                  <p>{processingMessage || 'Traitement en cours...'}</p>
                 </div>
               )}
               <PdfViewer
@@ -806,6 +833,7 @@ export function Editor() {
                 onSelectionChange={setSelectedAnnotationId}
                 stampType={stampType}
                 onNumPages={setNumPages}
+                onCropSelect={handleCropSelect}
               />
             </>
           )}

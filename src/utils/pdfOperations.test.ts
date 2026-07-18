@@ -27,6 +27,17 @@ vi.mock('tesseract.js', () => ({
   createWorker: vi.fn(),
 }));
 
+// Mock @cantoo/pdf-lib (fork utilisé uniquement pour le chiffrement)
+const { encryptMock, encryptedSaveMock } = vi.hoisted(() => ({
+  encryptMock: vi.fn(),
+  encryptedSaveMock: vi.fn(async () => new Uint8Array([9, 9, 9])),
+}));
+vi.mock('@cantoo/pdf-lib', () => ({
+  PDFDocument: {
+    load: vi.fn(async () => ({ encrypt: encryptMock, save: encryptedSaveMock })),
+  },
+}));
+
 // Mock pdf-lib
 const mockPage = {
   getRotation: vi.fn(() => ({ angle: 0 })),
@@ -235,31 +246,23 @@ describe('pdfOperations', () => {
   });
 
   describe('protectPdf', () => {
-    it('should protect the PDF with a password', async () => {
-      const { PDFDocument } = await import('pdf-lib');
-      const doc = createMockPDFDocument();
-
-      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
-
+    it('should encrypt the PDF with user and owner passwords', async () => {
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const password = 'testPassword123';
       await protectPdf(pdfBytes, password);
 
-      expect(doc.save).toHaveBeenCalledWith({
-        useObjectStreams: true,
+      expect(encryptMock).toHaveBeenCalledWith({
+        userPassword: password,
+        ownerPassword: password,
       });
     });
 
-    it('should return the protected PDF bytes', async () => {
-      const { PDFDocument } = await import('pdf-lib');
-      const doc = createMockPDFDocument();
-
-      vi.mocked(PDFDocument.load).mockResolvedValueOnce(doc);
-
+    it('should return the encrypted PDF bytes', async () => {
       const pdfBytes = new Uint8Array([1, 2, 3]);
       const result = await protectPdf(pdfBytes, 'password');
 
-      expect(result).toEqual(new Uint8Array([1, 2, 3]));
+      expect(encryptedSaveMock).toHaveBeenCalled();
+      expect(result).toEqual(new Uint8Array([9, 9, 9]));
     });
   });
 

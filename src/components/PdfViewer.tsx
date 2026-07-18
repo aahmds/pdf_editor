@@ -23,6 +23,7 @@ interface PdfViewerProps {
   onSelectionChange: (id: string | null) => void;
   stampType?: string;
   onNumPages?: (n: number) => void;
+  onCropSelect?: (rect: { x: number; y: number; width: number; height: number }) => void;
 }
 
 export function PdfViewer({
@@ -45,6 +46,7 @@ export function PdfViewer({
   onSelectionChange,
   stampType = 'approved',
   onNumPages,
+  onCropSelect,
 }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -132,8 +134,11 @@ export function PdfViewer({
     });
   }, [pdfBytes, currentPage, scale, getFreshBytes, pdfReady]);
 
+  // Outils qui sélectionnent un rectangle au drag plutôt qu'au clic
+  const isDragTool = activeTool === 'redact' || activeTool === 'highlight' || activeTool === 'crop';
+
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (activeTool === 'draw' || activeTool === 'redact' || activeTool === 'highlight') return;
+    if (activeTool === 'draw' || isDragTool) return;
 
     if (activeTool === 'select') {
       onSelectionChange(null);
@@ -296,7 +301,7 @@ export function PdfViewer({
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (activeTool !== 'redact' && activeTool !== 'highlight') return;
+    if (!isDragTool) return;
 
     const rect = containerRef.current!.getBoundingClientRect();
     const x = (e.clientX - rect.left) / scale;
@@ -307,7 +312,7 @@ export function PdfViewer({
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((activeTool !== 'redact' && activeTool !== 'highlight') || !redactStart) return;
+    if (!isDragTool || !redactStart) return;
 
     const rect = containerRef.current!.getBoundingClientRect();
     const x = (e.clientX - rect.left) / scale;
@@ -317,7 +322,7 @@ export function PdfViewer({
   };
 
   const handleMouseUp = () => {
-    if ((activeTool !== 'redact' && activeTool !== 'highlight') || !redactStart || !redactCurrent) {
+    if (!isDragTool || !redactStart || !redactCurrent) {
       setRedactStart(null);
       setRedactCurrent(null);
       return;
@@ -331,6 +336,8 @@ export function PdfViewer({
     if (width > 5 && height > 5) {
       if (activeTool === 'highlight') {
         onAddAnnotation({ type: 'highlight', page: currentPage, x, y, width, height, highlightColor: '#FFFF00' });
+      } else if (activeTool === 'crop') {
+        onCropSelect?.({ x, y, width, height });
       } else {
         onAddAnnotation({ type: 'redact', page: currentPage, x, y, width, height });
       }
@@ -344,7 +351,7 @@ export function PdfViewer({
 
   // Compute redact rectangle display dimensions
   let redactDisplayRect: React.CSSProperties | null = null;
-  if (redactStart && redactCurrent && (activeTool === 'redact' || activeTool === 'highlight')) {
+  if (redactStart && redactCurrent && isDragTool) {
     const x = Math.min(redactStart.x, redactCurrent.x) * scale;
     const y = Math.min(redactStart.y, redactCurrent.y) * scale;
     const width = Math.abs(redactCurrent.x - redactStart.x) * scale;
@@ -356,8 +363,14 @@ export function PdfViewer({
       top: y,
       width,
       height,
-      background: activeTool === 'highlight' ? 'rgba(255, 255, 0, 0.35)' : 'rgba(0, 0, 0, 0.3)',
-      border: activeTool === 'highlight' ? '1px solid rgba(255, 200, 0, 0.5)' : '1px solid rgba(0, 0, 0, 0.5)',
+      background:
+        activeTool === 'highlight' ? 'rgba(255, 255, 0, 0.35)'
+        : activeTool === 'crop' ? 'rgba(0, 123, 255, 0.1)'
+        : 'rgba(0, 0, 0, 0.3)',
+      border:
+        activeTool === 'highlight' ? '1px solid rgba(255, 200, 0, 0.5)'
+        : activeTool === 'crop' ? '2px dashed rgba(0, 123, 255, 0.8)'
+        : '1px solid rgba(0, 0, 0, 0.5)',
       pointerEvents: 'none',
     };
   }
@@ -372,7 +385,7 @@ export function PdfViewer({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={() => {
-          if (activeTool === 'redact' || activeTool === 'highlight') {
+          if (isDragTool) {
             setRedactStart(null);
             setRedactCurrent(null);
           }

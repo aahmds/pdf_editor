@@ -11,7 +11,8 @@ export type Tool =
   | 'highlight'
   | 'image'
   | 'stamp'
-  | 'sticky-note';
+  | 'sticky-note'
+  | 'crop';
 
 export type FontFamily = 'Helvetica' | 'TimesRoman' | 'Courier';
 

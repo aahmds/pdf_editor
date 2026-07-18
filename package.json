@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.7.4",
     "@types/react-signature-canvas": "^1.0.7",
     "file-saver": "^2.0.5",
     "mammoth": "^1.11.0",

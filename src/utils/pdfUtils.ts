@@ -1,19 +1,5 @@
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
-import { pdfjsLib } from './pdfWorker';
+import { PDFDocument, PDFHexString, PDFName, rgb, StandardFonts } from 'pdf-lib';
 import { type Annotation, assertNever } from '../types';
-
-export async function loadPdfFile(file: File): Promise<Uint8Array> {
-  const arrayBuffer = await file.arrayBuffer();
-  return new Uint8Array(arrayBuffer);
-}
-
-export async function getPageCount(pdfBytes: Uint8Array): Promise<number> {
-  // Use pdf.js instead of pdf-lib — much lighter for just counting pages
-  const doc = await pdfjsLib.getDocument({ data: pdfBytes.slice(0) }).promise;
-  const count = doc.numPages;
-  doc.destroy();
-  return count;
-}
 
 export async function applyAnnotations(
   pdfBytes: Uint8Array,
@@ -108,55 +94,62 @@ export async function applyAnnotations(
           });
           break;
 
-        case 'form-text':
-          page.drawText(annotation.content || '', {
+        case 'form-text': {
+          // Vrai champ AcroForm éditable dans le PDF exporté (nom unique par id)
+          const textField = pdfDoc.getForm().createTextField(`text-${annotation.id}`);
+          textField.setText(annotation.content || '');
+          textField.setFontSize(annotation.fontSize || 14);
+          textField.addToPage(page, {
             x: annotation.x,
-            y: pageHeight - annotation.y - (annotation.fontSize || 14),
-            size: annotation.fontSize || 14,
+            y: pageHeight - annotation.y - annotation.height,
+            width: annotation.width,
+            height: annotation.height,
             font: getFont(annotation.fontFamily),
-            color: hexToRgb(annotation.fontColor || '#000000'),
+            textColor: hexToRgb(annotation.fontColor || '#000000'),
+            borderColor: rgb(0.6, 0.6, 0.6),
+            borderWidth: 1,
+            backgroundColor: rgb(1, 1, 1),
           });
           break;
+        }
 
-        case 'form-checkbox':
-          page.drawRectangle({
+        case 'form-checkbox': {
+          const checkBox = pdfDoc.getForm().createCheckBox(`checkbox-${annotation.id}`);
+          checkBox.addToPage(page, {
             x: annotation.x,
             y: pageHeight - annotation.y - annotation.height,
             width: annotation.width,
             height: annotation.height,
             borderColor: rgb(0, 0, 0),
             borderWidth: 1,
-            color: rgb(1, 1, 1),
+            backgroundColor: rgb(1, 1, 1),
           });
           if (annotation.checked) {
-            page.drawText('X', {
-              x: annotation.x + 3,
-              y: pageHeight - annotation.y - annotation.height + 3,
-              size: Math.min(annotation.width, annotation.height) * 0.7,
-              font: helvetica,
-              color: rgb(0, 0, 0),
-            });
+            checkBox.check();
           }
           break;
+        }
 
-        case 'form-dropdown':
-          page.drawRectangle({
+        case 'form-dropdown': {
+          const dropdown = pdfDoc.getForm().createDropdown(`dropdown-${annotation.id}`);
+          const options = annotation.options.filter((o) => o.length > 0);
+          dropdown.addOptions(options.length > 0 ? options : [annotation.content || '']);
+          if (annotation.content && options.includes(annotation.content)) {
+            dropdown.select(annotation.content);
+          }
+          dropdown.setFontSize(annotation.fontSize || 12);
+          dropdown.addToPage(page, {
             x: annotation.x,
             y: pageHeight - annotation.y - annotation.height,
             width: annotation.width,
             height: annotation.height,
+            font: getFont(annotation.fontFamily),
             borderColor: rgb(0.6, 0.6, 0.6),
             borderWidth: 1,
-            color: rgb(1, 1, 1),
-          });
-          page.drawText(annotation.content || '', {
-            x: annotation.x + 4,
-            y: pageHeight - annotation.y - (annotation.fontSize || 12) - 2,
-            size: annotation.fontSize || 12,
-            font: helvetica,
-            color: rgb(0, 0, 0),
+            backgroundColor: rgb(1, 1, 1),
           });
           break;
+        }
 
         case 'highlight':
           page.drawRectangle({
@@ -232,7 +225,7 @@ export async function applyAnnotations(
           }
           break;
 
-        case 'sticky-note':
+        case 'sticky-note': {
           // Draw a small yellow square icon
           page.drawRectangle({
             x: annotation.x,
@@ -251,7 +244,35 @@ export async function applyAnnotations(
             font: helvetica,
             color: rgb(0.5, 0.4, 0),
           });
+          // Vraie annotation PDF « Text » pour que le contenu de la note survive
+          // à l'export (popup dans Acrobat/Preview/navigateurs).
+          const noteColor = hexToRgb(annotation.stickyNoteColor || '#FFF176');
+          const noteRef = pdfDoc.context.register(
+            pdfDoc.context.obj({
+              Type: 'Annot',
+              Subtype: 'Text',
+              Rect: [
+                annotation.x,
+                pageHeight - annotation.y - 24,
+                annotation.x + 24,
+                pageHeight - annotation.y,
+              ],
+              Contents: PDFHexString.fromText(annotation.content || ''),
+              Name: 'Comment',
+              Open: false,
+              C: [noteColor.red, noteColor.green, noteColor.blue],
+              // Flag 4 (Print) : la note est conservée à l'impression
+              F: 4,
+            })
+          );
+          const existingAnnots = page.node.Annots();
+          if (existingAnnots) {
+            existingAnnots.push(noteRef);
+          } else {
+            page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([noteRef]));
+          }
           break;
+        }
 
         default:
           // Compile-time exhaustiveness: if a new annotation variant is added
