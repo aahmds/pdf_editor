@@ -2144,3 +2144,251 @@ main {
   .topbar-palette-btn span { display: none; }
 }
 .statusbar-version { font-size: 12px; color: var(--text-secondary); }
+
+/* ==========================================================================
+   Saisie de texte directe sur la page (outil Texte)
+   ========================================================================== */
+.inline-text-editor {
+  position: absolute;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.inline-text-toolbar {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: #111827;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.25);
+  white-space: nowrap;
+  font-family: var(--font-family);
+}
+
+.inline-text-select {
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #f9fafb;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.inline-text-tbtn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e5e7eb;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.inline-text-tbtn:hover,
+.inline-text-select:hover { background: #374151; }
+.inline-text-tbtn--on { background: #2563eb; color: #ffffff; }
+.inline-text-tbtn--on:hover { background: #1d4ed8; }
+
+.inline-text-select:focus-visible,
+.inline-text-tbtn:focus-visible,
+.inline-text-ok:focus-visible,
+.inline-text-color:focus-within {
+  outline: 2px solid #93c5fd;
+  outline-offset: 1px;
+}
+
+.inline-text-color {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.inline-text-color:hover { background: #374151; }
+
+.inline-text-color input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.inline-text-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #f9fafb;
+}
+
+.inline-text-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: #374151;
+}
+
+.inline-text-ok {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inline-text-ok:hover { background: #1d4ed8; }
+
+/* Grille à une cellule : le miroir invisible fixe la taille, le textarea
+   s'y superpose ; le cadre grandit avec le texte. */
+.inline-text-box {
+  display: grid;
+  min-width: 120px;
+  border: 2px dashed #2563eb;
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.04);
+}
+
+.inline-text-mirror,
+.inline-text-input {
+  grid-area: 1 / 1;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  word-break: normal;
+}
+
+.inline-text-mirror { visibility: hidden; }
+
+.inline-text-input {
+  resize: none;
+  background: transparent;
+  outline: none;
+  caret-color: #2563eb;
+}
+
+.inline-text-input::placeholder { color: #9ca3af; }
+
+.inline-text-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #4b5563;
+  font-family: var(--font-family);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Texte existant survolé avec l'outil Texte : on le modifie au clic */
+.annotation-editable:hover {
+  outline: 1.5px dashed #2563eb;
+  outline-offset: 1px;
+  background: rgba(37, 99, 235, 0.06) !important;
+}
+
+/* ==========================================================================
+   Fenêtre de saisie (notes, champs de formulaire, listes déroulantes)
+   ========================================================================== */
+.text-modal-overlay {
+  background: rgba(17, 24, 39, 0.28);
+  backdrop-filter: none;
+}
+
+.text-modal {
+  width: min(480px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: 14px;
+  box-shadow: var(--shadow-xl);
+  animation: overlayIn 150ms ease-out;
+}
+
+.text-modal-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 22px 4px;
+}
+
+.text-modal-heading {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.text-modal-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.text-modal-heading p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.text-modal-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.text-modal-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.text-modal-body { padding: 14px 22px 18px; }
+
+.text-modal-input {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+}
+
+.text-modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-hover);
+  border-radius: 0 0 14px 14px;
+}
+
+.text-modal-hint {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 520px) {
+  .text-modal-hint { display: none; }
+}

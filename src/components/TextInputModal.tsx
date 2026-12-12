@@ -4,16 +4,34 @@ interface TextInputModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (text: string) => void;
+  /** Titre adapté à l'usage (note, champ, liste…). */
+  title?: string;
+  subtitle?: string;
+  placeholder?: string;
+  /** Valeur pré-remplie, pour modifier un élément existant. */
+  initialValue?: string;
+  submitLabel?: string;
 }
 
-export function TextInputModal({ isOpen, onClose, onSubmit }: TextInputModalProps) {
-  const [text, setText] = useState('');
+export function TextInputModal({
+  isOpen,
+  onClose,
+  onSubmit,
+  title = 'Ajouter du texte',
+  subtitle,
+  placeholder = 'Entrez votre texte…',
+  initialValue = '',
+  submitLabel = 'Ajouter',
+}: TextInputModalProps) {
+  const [text, setText] = useState(initialValue);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const handleRef = useCallback((node: HTMLTextAreaElement | null) => {
     (inputRef as React.MutableRefObject<HTMLTextAreaElement | null>).current = node;
     if (node && isOpen) {
       node.focus();
+      // Curseur en fin de texte quand on modifie une valeur existante
+      node.setSelectionRange(node.value.length, node.value.length);
     }
   }, [isOpen]);
 
@@ -42,24 +60,42 @@ export function TextInputModal({ isOpen, onClose, onSubmit }: TextInputModalProp
   };
 
   return (
-    <div className="modal-overlay" onClick={handleClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        <h3>Ajouter du texte</h3>
-        <textarea
-          ref={handleRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Entrez votre texte..."
-          className="text-input text-input--multiline"
-          rows={4}
-        />
-        <div className="modal-actions">
+    <div className="modal-overlay text-modal-overlay" onClick={handleClose}>
+      <div
+        className="text-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="text-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="text-modal-header">
+          <div className="text-modal-heading">
+            <h3 id="text-modal-title">{title}</h3>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button type="button" className="text-modal-close" aria-label="Fermer" onClick={handleClose}>
+            ✕
+          </button>
+        </div>
+        <div className="text-modal-body">
+          <textarea
+            ref={handleRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            aria-label={title}
+            className="text-input text-input--multiline text-modal-input"
+            rows={3}
+          />
+        </div>
+        <div className="text-modal-footer">
+          <span className="text-modal-hint">Entrée valide · Maj+Entrée : à la ligne</span>
           <button onClick={handleClose} className="btn-secondary">
             Annuler
           </button>
           <button onClick={handleSubmit} className="btn-primary" disabled={!text.trim()}>
-            Ajouter
+            {submitLabel}
           </button>
         </div>
       </div>

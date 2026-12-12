@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { usePdfEditor } from '../hooks/usePdfEditor';
-import type { Annotation, FontFamily, ThemeMode } from '../types';
+import type { Annotation, FontFamily, ThemeMode, TextInputOptions } from '../types';
 import { TopBar } from './TopBar';
 import { ToolRail } from './ToolRail';
 import { TOOL_GROUPS } from './toolGroups';
@@ -145,22 +145,27 @@ export function Editor() {
   );
 
   // Text input modal handlers
-  const [textInputCallback, setTextInputCallback] = useState<
-    ((text: string) => void) | null
-  >(null);
+  const [textInputRequest, setTextInputRequest] = useState<{
+    callback: (text: string) => void;
+    options: TextInputOptions;
+    seq: number;
+  } | null>(null);
 
-  const handleOpenTextInput = useCallback((callback: (text: string) => void) => {
-    setTextInputCallback(() => callback);
-  }, []);
+  const handleOpenTextInput = useCallback(
+    (callback: (text: string) => void, options: TextInputOptions) => {
+      setTextInputRequest((prev) => ({ callback, options, seq: (prev?.seq ?? 0) + 1 }));
+    },
+    []
+  );
 
   const handleTextSubmit = useCallback(
     (text: string) => {
-      if (textInputCallback) {
-        textInputCallback(text);
-        setTextInputCallback(null);
+      if (textInputRequest) {
+        textInputRequest.callback(text);
+        setTextInputRequest(null);
       }
     },
-    [textInputCallback]
+    [textInputRequest]
   );
 
   // La sélection n'a de sens qu'avec l'outil sélection : la vider quand on
@@ -971,11 +976,16 @@ export function Editor() {
         </Suspense>
       )}
 
-      <TextInputModal
-        isOpen={textInputCallback !== null}
-        onClose={() => setTextInputCallback(null)}
-        onSubmit={handleTextSubmit}
-      />
+      {textInputRequest && (
+        // key : chaque ouverture repart de sa valeur initiale
+        <TextInputModal
+          key={textInputRequest.seq}
+          isOpen
+          onClose={() => setTextInputRequest(null)}
+          onSubmit={handleTextSubmit}
+          {...textInputRequest.options}
+        />
+      )}
 
       {activeModal === 'merge' && (
         <MergeModal

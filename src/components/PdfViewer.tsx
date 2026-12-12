@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { pdfjsLib } from '../utils/pdfWorker';
-import type { Annotation, Tool, FontFamily, StampType, AnnotationDraft } from '../types';
+import type { Annotation, Tool, FontFamily, StampType, AnnotationDraft, TextInputOptions } from '../types';
 import DrawingCanvas from './DrawingCanvas';
+import { InlineTextEditor, type InlineTextResult, type InlineTextStyle } from './InlineTextEditor';
+import { cssFontFamily, TEXT_LINE_HEIGHT, TEXT_PAD_X, TEXT_PAD_Y } from '../utils/fonts';
+
+/** Texte en cours de saisie directe sur la page (nouveau ou existant). */
+interface InlineEditState {
+  /** Annotation modifiée ; absent pour un nouveau texte. */
+  id?: string;
+  x: number;
+  y: number;
+  content: string;
+  style: InlineTextStyle;
+}
 
 interface PdfViewerProps {
   pdfBytes: Uint8Array | null;
@@ -15,7 +27,7 @@ interface PdfViewerProps {
   onUpdateAnnotation: (id: string, updates: Partial<Annotation>) => void;
   onDeleteAnnotation: (id: string) => void;
   onOpenSignature: (callback: (dataUrl: string) => void) => void;
-  onOpenTextInput: (callback: (text: string) => void) => void;
+  onOpenTextInput: (callback: (text: string) => void, options: TextInputOptions) => void;
   textColor: string;
   fontSize: number;
   fontFamily: FontFamily;
@@ -56,6 +68,17 @@ export function PdfViewer({
   const [redactStart, setRedactStart] = useState<{ x: number; y: number } | null>(null);
   const [redactCurrent, setRedactCurrent] = useState<{ x: number; y: number } | null>(null);
   const [pdfReady, setPdfReady] = useState(0);
+  const [inlineEdit, setInlineEdit] = useState<InlineEditState | null>(null);
+  // Changement de page ou d'outil : la saisie en cours est fermée (l'éditeur
+  // a déjà validé le texte sur la perte de focus provoquée par le clic).
+  const [editKey, setEditKey] = useState({ page: currentPage, tool: activeTool });
+  if (editKey.page !== currentPage || editKey.tool !== activeTool) {
+    setEditKey({ page: currentPage, tool: activeTool });
+    if (inlineEdit) setInlineEdit(null);
+  }
+  // Vrai si le clic en cours a commencé pendant une saisie : ce clic sert à
+  // la terminer, il ne doit pas ouvrir aussitôt un nouveau cadre de texte.
+  const clickEndsEditRef = useRef(false);
 
   // Load PDF document once when pdfUrl/pdfBytes change
   useEffect(() => {
@@ -152,19 +175,14 @@ export function PdfViewer({
 
     switch (activeTool) {
       case 'text': {
-        onOpenTextInput((text) => {
-          onAddAnnotation({
-            type: 'text',
-            page: currentPage,
-            x,
-            y,
-            width: 200 / scale,
-            height: 20 / scale,
-            content: text,
-            fontSize,
-            fontColor: textColor,
-            fontFamily,
-          });
+        // Un clic pendant une saisie la termine (via la perte de focus) sans
+        // ouvrir aussitôt un second cadre
+        if (inlineEdit || clickEndsEditRef.current) return;
+        setInlineEdit({
+          x,
+          y,
+          content: '',
+          style: { fontFamily, fontSize, fontColor: textColor, bold: false },
         });
         break;
       }
@@ -208,6 +226,11 @@ export function PdfViewer({
             fontColor: textColor,
             fontFamily,
           });
+        }, {
+          title: 'Ajouter un champ de texte',
+          subtitle: 'Champ remplissable dans le PDF exporté',
+          placeholder: 'Valeur par défaut du champ…',
+          submitLabel: 'Ajouter le champ',
         });
         break;
       }
@@ -225,7 +248,7 @@ export function PdfViewer({
       }
       case 'form-dropdown': {
         onOpenTextInput((options) => {
-          const optionsArray = options.split(',').map((s) => s.trim());
+          const optionsArray = options.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
           onAddAnnotation({
             type: 'form-dropdown',
             page: currentPage,
@@ -236,6 +259,11 @@ export function PdfViewer({
             content: optionsArray[0] || '',
             options: optionsArray,
           });
+        }, {
+          title: 'Créer une liste déroulante',
+          subtitle: 'Un choix par ligne (ou séparés par des virgules) ; le premier est sélectionné par défaut',
+          placeholder: 'Mensuel\nTrimestriel\nAnnuel',
+          submitLabel: 'Créer la liste',
         });
         break;
       }
@@ -294,13 +322,101 @@ export function PdfViewer({
             content: text,
             stickyNoteColor: '#FFF176',
           });
+        }, {
+          title: 'Ajouter une note',
+          subtitle: 'Commentaire visible au survol de la note',
+          placeholder: 'Votre commentaire…',
+          submitLabel: 'Ajouter la note',
         });
         break;
       }
     }
   };
 
+  const commitInlineEdit = (result: InlineTextResult) => {
+    const edit = inlineEdit;
+    setInlineEdit(null);
+    if (!edit) return;
+    const fields = {
+      content: result.content,
+      fontFamily: result.fontFamily,
+      fontSize: result.fontSize,
+      fontColor: result.fontColor,
+      bold: result.bold,
+      width: result.width,
+      height: result.height,
+    };
+    if (edit.id) {
+      onUpdateAnnotation(edit.id, fields);
+    } else {
+      onAddAnnotation({ type: 'text', page: currentPage, x: edit.x, y: edit.y, ...fields });
+    }
+  };
+
+  /**
+   * Reclic sur une annotation existante avec l'outil correspondant (ou
+   * double-clic avec l'outil sélection) : on la modifie au lieu d'en
+   * superposer une nouvelle.
+   */
+  const editAnnotation = (annotation: Annotation) => {
+    switch (annotation.type) {
+      case 'text':
+        setInlineEdit({
+          id: annotation.id,
+          x: annotation.x,
+          y: annotation.y,
+          content: annotation.content,
+          style: {
+            fontFamily: annotation.fontFamily,
+            fontSize: annotation.fontSize,
+            fontColor: annotation.fontColor,
+            bold: annotation.bold ?? false,
+          },
+        });
+        break;
+      case 'form-text':
+        onOpenTextInput((text) => onUpdateAnnotation(annotation.id, { content: text }), {
+          title: 'Modifier le champ de texte',
+          subtitle: 'Valeur par défaut du champ',
+          initialValue: annotation.content,
+          submitLabel: 'Enregistrer',
+        });
+        break;
+      case 'sticky-note':
+        onOpenTextInput((text) => onUpdateAnnotation(annotation.id, { content: text }), {
+          title: 'Modifier la note',
+          initialValue: annotation.content,
+          submitLabel: 'Enregistrer',
+        });
+        break;
+      case 'form-dropdown':
+        onOpenTextInput((text) => {
+          const options = text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+          onUpdateAnnotation(annotation.id, {
+            options,
+            content: options.includes(annotation.content) ? annotation.content : options[0] || '',
+          });
+        }, {
+          title: 'Modifier la liste déroulante',
+          subtitle: 'Un choix par ligne',
+          initialValue: annotation.options.join('\n'),
+          submitLabel: 'Enregistrer',
+        });
+        break;
+    }
+  };
+
+  // Outil de placement → type d'annotation qu'un clic modifie au lieu de
+  // la recouvrir.
+  const editableTypeForTool: Partial<Record<Tool, Annotation['type']>> = {
+    text: 'text',
+    'form-text': 'form-text',
+    'form-dropdown': 'form-dropdown',
+    'sticky-note': 'sticky-note',
+  };
+
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    clickEndsEditRef.current = inlineEdit !== null;
     if (!isDragTool) return;
 
     const rect = containerRef.current!.getBoundingClientRect();
@@ -433,22 +549,46 @@ export function PdfViewer({
             pointerEvents: 'none',
           }}
         >
-          {currentAnnotations.map((annotation) => (
-            <AnnotationItem
-              key={annotation.id}
-              annotation={annotation}
-              scale={scale}
-              isSelected={selectedAnnotationId === annotation.id}
-              // Les annotations ne sont manipulables qu'avec l'outil sélection :
-              // les outils de placement posent leur objet même par-dessus une
-              // annotation, et le DrawingCanvas n'est jamais bloqué.
-              interactive={activeTool === 'select'}
-              onSelect={() => onSelectionChange(annotation.id)}
-              onUpdate={(updates) => onUpdateAnnotation(annotation.id, updates)}
-              onDelete={() => onDeleteAnnotation(annotation.id)}
-            />
-          ))}
+          {currentAnnotations.map((annotation) => {
+            // Le texte en cours de modification est remplacé par l'éditeur
+            if (inlineEdit?.id === annotation.id) return null;
+            const editableByTool = editableTypeForTool[activeTool] === annotation.type;
+            return (
+              <AnnotationItem
+                key={annotation.id}
+                annotation={annotation}
+                scale={scale}
+                isSelected={selectedAnnotationId === annotation.id}
+                // Les annotations ne sont manipulables qu'avec l'outil sélection ;
+                // les autres outils de placement posent leur objet même par-dessus,
+                // et le DrawingCanvas n'est jamais bloqué. Exception : un reclic
+                // sur un texte (ou une note, un champ…) avec son propre outil le
+                // modifie au lieu d'écrire par-dessus.
+                interactive={activeTool === 'select'}
+                editableByTool={editableByTool}
+                onSelect={() => onSelectionChange(annotation.id)}
+                onEdit={() => editAnnotation(annotation)}
+                onUpdate={(updates) => onUpdateAnnotation(annotation.id, updates)}
+                onDelete={() => onDeleteAnnotation(annotation.id)}
+              />
+            );
+          })}
         </div>
+
+        {inlineEdit && (
+          <InlineTextEditor
+            key={inlineEdit.id ?? `new-${inlineEdit.x}-${inlineEdit.y}`}
+            x={inlineEdit.x}
+            y={inlineEdit.y}
+            scale={scale}
+            initialContent={inlineEdit.content}
+            initialStyle={inlineEdit.style}
+            showFormatting
+            placeholder="Tapez votre texte"
+            onCommit={commitInlineEdit}
+            onCancel={() => setInlineEdit(null)}
+          />
+        )}
       </div>
     </div>
   );
@@ -459,7 +599,10 @@ interface AnnotationItemProps {
   scale: number;
   isSelected: boolean;
   interactive: boolean;
+  /** L'outil actif est celui de ce type : un clic ouvre la modification. */
+  editableByTool: boolean;
   onSelect: () => void;
+  onEdit: () => void;
   onUpdate: (updates: Partial<Annotation>) => void;
   onDelete: () => void;
 }
@@ -469,7 +612,9 @@ function AnnotationItem({
   scale,
   isSelected,
   interactive,
+  editableByTool,
   onSelect,
+  onEdit,
   onUpdate,
   onDelete,
 }: AnnotationItemProps) {
@@ -494,6 +639,7 @@ function AnnotationItem({
   const handleMouseDown = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).classList.contains('resize-handle')) return;
     e.stopPropagation();
+    if (editableByTool) return; // modification au clic, pas de déplacement
     onSelect();
     setIsDragging(true);
     setDragStart({ x: e.clientX - displayX, y: e.clientY - displayY });
@@ -561,8 +707,8 @@ function AnnotationItem({
     position: 'absolute',
     left: displayX,
     top: displayY,
-    pointerEvents: interactive ? 'auto' : 'none',
-    cursor: isDragging ? 'grabbing' : 'grab',
+    pointerEvents: interactive || editableByTool ? 'auto' : 'none',
+    cursor: editableByTool ? 'text' : isDragging ? 'grabbing' : 'grab',
     border: isSelected ? '2px solid #007bff' : '2px solid transparent',
     borderRadius: 4,
     background: isSelected ? 'rgba(0,123,255,0.1)' : 'transparent',
@@ -575,17 +721,30 @@ function AnnotationItem({
     <div
       ref={elementRef}
       style={style}
+      className={editableByTool ? 'annotation-editable' : undefined}
+      title={editableByTool ? 'Cliquer pour modifier' : undefined}
       onMouseDown={handleMouseDown}
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (editableByTool) onEdit();
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (interactive) onEdit();
+      }}
     >
       {annotation.type === 'text' && (
+        // Même géométrie que l'éditeur et l'export PDF (taille zoomée,
+        // interligne, marges) : le texte ne « saute » pas à la validation.
         <div
           style={{
-            fontSize: liveFontSize ?? annotation.fontSize,
+            fontSize: (liveFontSize ?? annotation.fontSize) * scale,
+            fontWeight: annotation.bold ? 700 : 400,
             color: annotation.fontColor,
-            fontFamily: annotation.fontFamily,
-            whiteSpace: 'nowrap',
-            padding: '2px 4px',
+            fontFamily: cssFontFamily(annotation.fontFamily),
+            lineHeight: TEXT_LINE_HEIGHT,
+            whiteSpace: 'pre',
+            padding: `${TEXT_PAD_Y * scale}px ${TEXT_PAD_X * scale}px`,
           }}
         >
           {annotation.content}

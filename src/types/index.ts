@@ -34,6 +34,7 @@ export interface TextAnnotation extends AnnotationBase {
   fontSize: number;
   fontColor: string;
   fontFamily: FontFamily;
+  bold?: boolean;
 }
 
 export interface SignatureAnnotation extends AnnotationBase {
@@ -63,6 +64,7 @@ export interface FormTextAnnotation extends AnnotationBase {
   fontSize: number;
   fontColor: string;
   fontFamily: FontFamily;
+  bold?: boolean;
 }
 
 export interface FormCheckboxAnnotation extends AnnotationBase {
@@ -151,4 +153,14 @@ export type ThemeMode = 'light' | 'dark';
  */
 export function assertNever(x: never): never {
   throw new Error(`Unhandled annotation variant: ${JSON.stringify(x)}`);
+}
+
+/** Options de la fenêtre de saisie de texte (titre et libellés selon l'usage). */
+export interface TextInputOptions {
+  title: string;
+  subtitle?: string;
+  placeholder?: string;
+  /** Valeur pré-remplie, pour modifier un élément existant. */
+  initialValue?: string;
+  submitLabel?: string;
 }

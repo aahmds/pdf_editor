@@ -1,5 +1,6 @@
 import { PDFDocument, PDFHexString, PDFName, rgb, StandardFonts } from 'pdf-lib';
 import { type Annotation, assertNever } from '../types';
+import { TEXT_LINE_HEIGHT, TEXT_PAD_X, TEXT_PAD_Y, FIRST_BASELINE } from './fonts';
 
 export async function applyAnnotations(
   pdfBytes: Uint8Array,
@@ -10,12 +11,15 @@ export async function applyAnnotations(
   const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const timesRoman = await pdfDoc.embedFont(StandardFonts.TimesRoman);
   const courier = await pdfDoc.embedFont(StandardFonts.Courier);
+  const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const timesRomanBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const courierBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
 
-  function getFont(family?: string) {
+  function getFont(family?: string, bold = false) {
     switch (family) {
-      case 'TimesRoman': return timesRoman;
-      case 'Courier': return courier;
-      default: return helvetica;
+      case 'TimesRoman': return bold ? timesRomanBold : timesRoman;
+      case 'Courier': return bold ? courierBold : courier;
+      default: return bold ? helveticaBold : helvetica;
     }
   }
 
@@ -30,15 +34,20 @@ export async function applyAnnotations(
       const pageHeight = page.getHeight();
 
       switch (annotation.type) {
-        case 'text':
+        case 'text': {
+          // Même géométrie que l'affichage (marges, interligne, ligne de base)
+          // ; les retours à la ligne « \n » sont gérés par lineHeight.
+          const size = annotation.fontSize || 14;
           page.drawText(annotation.content || '', {
-            x: annotation.x,
-            y: pageHeight - annotation.y - (annotation.fontSize || 14),
-            size: annotation.fontSize || 14,
-            font: getFont(annotation.fontFamily),
+            x: annotation.x + TEXT_PAD_X,
+            y: pageHeight - (annotation.y + TEXT_PAD_Y) - size * FIRST_BASELINE,
+            size,
+            lineHeight: size * TEXT_LINE_HEIGHT,
+            font: getFont(annotation.fontFamily, annotation.bold),
             color: hexToRgb(annotation.fontColor || '#000000'),
           });
           break;
+        }
 
         case 'signature':
         case 'drawing':
@@ -104,7 +113,7 @@ export async function applyAnnotations(
             y: pageHeight - annotation.y - annotation.height,
             width: annotation.width,
             height: annotation.height,
-            font: getFont(annotation.fontFamily),
+            font: getFont(annotation.fontFamily, annotation.bold),
             textColor: hexToRgb(annotation.fontColor || '#000000'),
             borderColor: rgb(0.6, 0.6, 0.6),
             borderWidth: 1,
