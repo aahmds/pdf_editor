@@ -21,6 +21,7 @@ COPY --from=builder --chown=101:101 /app/dist /usr/share/nginx/html
 
 # Site config (security headers + SPA fallback)
 COPY --chown=101:101 docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chown=101:101 docker/security-headers.conf /etc/nginx/security-headers.conf
 
 EXPOSE 8080
 

@@ -12,6 +12,19 @@ en production s'affiche dans la barre du bas de l'appli et dans « À propos ».
 
 ## [Non publié]
 
+## [1.0.1] — 2026-12-12
+
+### Sécurité
+- La politique de sécurité du contenu (CSP) est enfin envoyée avec la page.
+  nginx ignorait les en-têtes de sécurité dans les blocs `location` qui
+  définissent leurs propres en-têtes (dont celui qui sert `index.html`) : ils
+  sont désormais regroupés dans `docker/security-headers.conf` et inclus
+  partout.
+- La CSP autorise `cdn.jsdelivr.net` dans `script-src` : l'OCR (tesseract.js)
+  y charge son worker et son moteur ; sans cela il cesserait de fonctionner
+  maintenant que la CSP s'applique. À retirer quand ces fichiers seront
+  hébergés par l'appli.
+
 ## [1.0.0] — 2026-12-12
 
 Première version officielle. Elle regroupe tout le travail depuis le début du
@@ -75,10 +88,11 @@ projet (mars 2026) et inaugure la nouvelle interface.
 ### Problèmes connus
 - L'en-tête Content-Security-Policy défini dans nginx n'est pas envoyé avec la
   page HTML : nginx ignore les `add_header` du serveur dans les blocs
-  `location` qui définissent les leurs.
+  `location` qui définissent les leurs (corrigé en 1.0.1).
 - Avis de sécurité modérés restants sur `glob` / `minimatch`, utilisés
   uniquement au build par `workbox-build`.
 - L'OCR télécharge son moteur et ses données de langue depuis des CDN tiers.
 
-[Non publié]: https://github.com/aahmds/pdf_editor/compare/v1.0.0...HEAD
+[Non publié]: https://github.com/aahmds/pdf_editor/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/aahmds/pdf_editor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/aahmds/pdf_editor/releases/tag/v1.0.0
