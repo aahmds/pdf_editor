@@ -12,6 +12,18 @@ en production s'affiche dans la barre du bas de l'appli et dans « À propos ».
 
 ## [Non publié]
 
+## [1.0.2] — 2026-12-12
+
+### Corrigé
+- Sur un long document, toute la fenêtre défilait (la liste des miniatures
+  agrandissait la page) : la barre du haut, les outils et la page PDF
+  restaient tout en haut, hors de vue. L'interface tient désormais dans la
+  fenêtre et seuls les panneaux défilent.
+- Une page plus haute ou plus large que la zone de lecture (zoom) était rognée
+  en haut et à gauche, sans pouvoir y défiler.
+- En changeant de page, la lecture reprend en haut de la nouvelle page au lieu
+  de garder la position de défilement de la précédente.
+
 ## [1.0.1] — 2026-12-12
 
 ### Sécurité
@@ -93,6 +105,7 @@ projet (mars 2026) et inaugure la nouvelle interface.
   uniquement au build par `workbox-build`.
 - L'OCR télécharge son moteur et ses données de langue depuis des CDN tiers.
 
-[Non publié]: https://github.com/aahmds/pdf_editor/compare/v1.0.1...HEAD
+[Non publié]: https://github.com/aahmds/pdf_editor/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/aahmds/pdf_editor/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/aahmds/pdf_editor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/aahmds/pdf_editor/releases/tag/v1.0.0

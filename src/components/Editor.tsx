@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { usePdfEditor } from '../hooks/usePdfEditor';
 import type { Annotation, FontFamily, ThemeMode } from '../types';
 import { TopBar } from './TopBar';
@@ -108,6 +108,17 @@ export function Editor() {
   );
 
   // Keyboard shortcuts: see useEffect after handlePrint (needs its definition)
+
+  // Changement de page : revenir en haut de la zone de lecture (sinon on
+  // arrive sur la nouvelle page à la position de défilement de l'ancienne)
+  const viewerScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = viewerScrollRef.current;
+    if (el) {
+      el.scrollTop = 0;
+      el.scrollLeft = 0;
+    }
+  }, [state.currentPage]);
 
   // Load file history on mount
   useEffect(() => {
@@ -809,7 +820,7 @@ export function Editor() {
         />
         )}
 
-        <div className="editor-main">
+        <div className="editor-main" ref={viewerScrollRef}>
           {state.isLoading ? (
             <div className="loading-state">
               <span className="loading-spinner" />

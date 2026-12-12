@@ -123,9 +123,13 @@ body {
 
 /* --- App Shell --- */
 .app {
-  min-height: 100vh;
+  /* Hauteur fixe = fenêtre : seuls les panneaux internes défilent (sinon la
+     liste des miniatures agrandit toute la page et les barres partent en haut) */
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--bg-app);
 }
 
@@ -149,6 +153,7 @@ main {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 /* ============================================================
@@ -626,12 +631,13 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 0;
 }
 
 .editor-content {
   flex: 1;
   display: flex;
+  min-height: 0;
   overflow: hidden;
   background: var(--bg-canvas);
   position: relative;
@@ -641,8 +647,10 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  /* « safe » : une page plus grande que la zone (zoom) reste défilable
+     jusqu'en haut et à gauche au lieu d'être rognée */
+  align-items: safe center;
+  justify-content: safe center;
   padding: 2rem;
   overflow: auto;
 }
