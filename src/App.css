@@ -2135,3 +2135,4 @@ main {
   .topbar-palette-btn { min-width: 0; }
   .topbar-palette-btn span { display: none; }
 }
+.statusbar-version { font-size: 12px; color: var(--text-secondary); }

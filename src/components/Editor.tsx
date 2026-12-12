@@ -721,7 +721,7 @@ export function Editor() {
       items: [
         { label: 'Raccourcis clavier', onClick: () => alert('⌘K Palette de commandes\n⌘Z Annuler\n⌘⇧Z Rétablir\n⌘S Sauvegarder\n⌘F Rechercher\n⌘P Imprimer\n⌘+ Zoom avant\n⌘- Zoom arrière\n⌘C Copier annotation\n⌘V Coller annotation\nSuppr Supprimer annotation\n← → Navigation pages\nEchap Désélectionner') },
         { label: 'Dépôt GitHub', onClick: () => window.open('https://github.com/aahmds/pdf_editor', '_blank') },
-        { label: 'À propos de PDF Editor Pro', onClick: () => alert('PDF Editor Pro\nVersion 1.0\n\nÉditeur PDF complet avec annotations, fusion, OCR, et plus.') },
+        { label: 'À propos de PDF Editor Pro', onClick: () => alert(`PDF Editor Pro\nVersion ${__APP_VERSION__}\n\nÉditeur PDF complet avec annotations, fusion, OCR, et plus.`) },
       ],
     },
   ];

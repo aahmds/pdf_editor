@@ -95,6 +95,7 @@ export function StatusBar({ currentPage, numPages, scale, onPageChange, onScaleC
         <Icon name="lock" size={14} strokeWidth={2} />
         Traitement 100 % local — rien n'est envoyé
       </span>
+      <span className="statusbar-version" title="Version de l'application">v{__APP_VERSION__}</span>
     </footer>
   );
 }

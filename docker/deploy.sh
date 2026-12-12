@@ -25,8 +25,20 @@ else
   echo "    updated ${LOCAL:0:7} → $(git rev-parse --short HEAD)"
 fi
 
-echo "==> Building image ${IMAGE_TAG}"
-docker build --pull -t "${IMAGE_TAG}" .
+# Version déployée : tag git exact (ex. v1.0.0) ou, à défaut, tag le plus
+# proche + commits + sha (ex. v1.0.0-3-gabc1234)
+git fetch --quiet --tags
+VERSION=$(git describe --tags --always)
+echo "==> Version ${VERSION}"
+
+# Étiquette de version seulement sur un tag exact (sinon les images
+# intermédiaires s'accumuleraient : prune ne retire que les images sans tag)
+TAG_ARGS=(-t "${IMAGE_TAG}")
+if git describe --tags --exact-match >/dev/null 2>&1; then
+  TAG_ARGS+=(-t "${APP_NAME}:${VERSION}")
+fi
+echo "==> Building image ${IMAGE_TAG} (version ${VERSION})"
+docker build --pull "${TAG_ARGS[@]}" .
 
 echo "==> Stopping previous container (if any)"
 docker rm -f "${APP_NAME}" 2>/dev/null || true
@@ -54,6 +66,7 @@ for i in 1 2 3 4 5; do
   if curl -sf "http://127.0.0.1:${HOST_PORT}/healthz" >/dev/null; then
     echo "    ok ($(date +%H:%M:%S))"
     docker ps --filter "name=${APP_NAME}" --format "    {{.Names}}: {{.Status}}"
+    echo "    deployed ${VERSION}"
     exit 0
   fi
   sleep 1

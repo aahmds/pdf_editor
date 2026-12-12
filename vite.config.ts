@@ -2,12 +2,19 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { VitePWA } from 'vite-plugin-pwa'
+import { readFileSync } from 'node:fs'
+
+// Version de l'appli (package.json), injectée dans le code via __APP_VERSION__
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as { version: string }
 
 // Base path is per-deploy:
 //   - GitHub Pages build sets VITE_BASE_PATH=/pdf_editor/
 //   - Custom domain (pdf.tutoriel.be) leaves it unset → serves at root
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? '/',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [
     react(),
     // PWA only when deploying to a domain root (custom domain). On GitHub
