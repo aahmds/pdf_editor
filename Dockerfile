@@ -14,7 +14,7 @@ RUN npm run build
 
 # ---------- Stage 2: runtime ----------
 # nginx-unprivileged runs as user 101, listens on 8080 by default
-FROM nginxinc/nginx-unprivileged:1.27-alpine-slim AS runtime
+FROM nginxinc/nginx-unprivileged:1.30-alpine-slim AS runtime
 
 # Copy built static files
 COPY --from=builder --chown=101:101 /app/dist /usr/share/nginx/html

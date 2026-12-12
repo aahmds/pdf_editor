@@ -17,7 +17,7 @@
     "file-saver": "^2.0.5",
     "mammoth": "^1.11.0",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.4.530",
+    "pdfjs-dist": "~5.5.207",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-signature-canvas": "^1.1.0-alpha.2",
