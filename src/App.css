@@ -1941,3 +1941,197 @@ main {
 .error-boundary-btn:hover {
   background: var(--primary-hover);
 }
+
+/* ============================================================
+   Nouvelle interface (2026-12) : barre du haut, rail d'outils,
+   panneau propriétés, barre d'état, palette ⌘K
+   ============================================================ */
+.topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 30;
+}
+.topbar-brand { display: flex; align-items: center; gap: 10px; }
+.topbar-logo {
+  width: 30px; height: 30px; border-radius: var(--radius-md);
+  background: #2563eb; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.topbar-brand-name { font-weight: 700; font-size: 15px; }
+.topbar-divider { width: 1px; height: 24px; background: var(--border-strong); }
+.topbar-file { display: flex; flex-direction: column; min-width: 0; max-width: 280px; }
+.topbar-file-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-file-meta { font-size: 12px; color: var(--text-secondary); }
+.topbar-history { display: flex; gap: 2px; }
+.topbar-spacer { flex: 1; }
+
+.icon-btn {
+  width: 36px; height: 36px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--text-primary); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.icon-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+
+.topbar-palette-btn {
+  height: 36px; min-width: 240px; padding: 0 10px;
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+  background: var(--bg-app); color: var(--text-secondary);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.topbar-palette-btn:disabled { opacity: 0.5; cursor: default; }
+.topbar-palette-btn kbd, .palette kbd {
+  margin-left: auto; font-family: inherit; font-size: 11px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-xs); padding: 1px 5px;
+}
+.topbar-docmenu .menubar { background: transparent; }
+.topbar-docmenu .menubar-item {
+  height: 36px; padding: 0 14px; font-weight: 500;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+}
+.topbar-docmenu .menubar-dropdown { left: auto; right: 0; max-height: 70vh; overflow-y: auto; }
+
+.topbar-download-btn {
+  height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-md);
+  background: #2563eb; color: #fff; font: inherit; font-size: 13px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+}
+.topbar-download-btn:hover:not(:disabled) { background: #1d4ed8; }
+.topbar-download-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* --- Rail d'outils --- */
+.tool-rail {
+  width: 76px; flex-shrink: 0; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 0 12px;
+  background: var(--bg-surface); border-right: 1px solid var(--border);
+}
+.tool-rail-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tool-rail-group-name {
+  margin: 10px 0 4px; font-size: 10px; font-weight: 600;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary);
+}
+.tool-rail-btn {
+  width: 60px; padding: 7px 0; border: 0; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: transparent; color: var(--text-primary); cursor: pointer; font: inherit;
+}
+.tool-rail-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.tool-rail-btn--active, .tool-rail-btn--active:hover:not(:disabled) {
+  background: var(--primary-subtle); color: var(--primary-hover); font-weight: 600;
+}
+.tool-rail-btn:disabled { opacity: 0.4; cursor: default; }
+.tool-rail-btn-label { font-size: 10px; line-height: 1.1; }
+
+/* --- Panneau propriétés --- */
+.inspector {
+  width: 300px; flex-shrink: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 18px; padding: 18px;
+  background: var(--bg-surface); border-left: 1px solid var(--border);
+}
+.inspector-section { display: flex; flex-direction: column; gap: 12px; }
+.inspector-eyebrow {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--text-secondary);
+}
+.inspector-title { font-size: 16px; font-weight: 600; margin-top: -8px; }
+.inspector-hint { font-size: 13px; color: var(--text-secondary); }
+.inspector-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.inspector-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.inspector-input {
+  height: 34px; padding: 0 8px; font: inherit; font-size: 13px;
+  color: var(--text-primary); background: var(--bg-input);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.inspector-color {
+  width: 100%; height: 34px; padding: 2px; background: var(--bg-input);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); cursor: pointer;
+}
+.inspector-actions { display: flex; gap: 8px; }
+.inspector-btn {
+  flex: 1; height: 36px; font: inherit; font-size: 13px; cursor: pointer;
+  color: var(--text-primary); background: var(--bg-surface);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+}
+.inspector-btn:hover { background: var(--bg-hover); }
+.inspector-btn--danger { color: var(--danger-color); }
+.inspector-annotations { border-top: 1px solid var(--border); padding-top: 12px; }
+/* AnnotationPanel intégré : pas de colonne ni de bouton propres */
+.inspector .annotation-panel-root { width: auto; border: 0; background: transparent; }
+.inspector .annotation-panel-toggle-btn { display: none; }
+.inspector .annotation-panel-content { width: auto; padding: 0; overflow: visible; }
+
+/* --- Barre d'état --- */
+.statusbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 16px;
+  min-height: 44px; padding: 0 16px;
+  background: var(--bg-surface); border-top: 1px solid var(--border);
+}
+.statusbar-group { display: flex; align-items: center; gap: 6px; }
+.statusbar-btn {
+  width: 30px; height: 30px; cursor: pointer; color: var(--text-primary);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.statusbar-btn:disabled { opacity: 0.4; cursor: default; }
+.statusbar-page-input {
+  width: 52px; height: 30px; text-align: center; font: inherit; font-size: 13px;
+  color: var(--text-primary); background: var(--bg-input);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+}
+.statusbar-text { font-size: 13px; }
+.statusbar-zoom { min-width: 48px; text-align: center; }
+.statusbar-link {
+  height: 30px; padding: 0 8px; border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--primary-hover);
+}
+.statusbar-spacer { flex: 1; }
+.statusbar-privacy { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #15803d; }
+.dark-mode .statusbar-privacy { color: #4ade80; }
+
+/* --- Palette ⌘K --- */
+.palette-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh;
+  background: rgba(15, 23, 42, 0.35);
+}
+.palette {
+  width: min(600px, calc(100vw - 32px)); max-height: 60vh;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg-surface-elevated); color: var(--text-primary);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-xl);
+}
+.palette-input-row {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border-bottom: 1px solid var(--border); color: var(--text-secondary);
+}
+.palette-input {
+  flex: 1; border: 0; outline: none; background: transparent;
+  font: inherit; font-size: 15px; color: var(--text-primary);
+}
+.palette-list { list-style: none; overflow-y: auto; padding: 6px; }
+.palette-item {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 9px 10px; border: 0; border-radius: var(--radius-md);
+  background: transparent; color: var(--text-primary); font: inherit; font-size: 14px;
+  text-align: left; cursor: pointer;
+}
+.palette-item--active { background: var(--primary-subtle); }
+.palette-item-group { width: 130px; flex-shrink: 0; font-size: 12px; color: var(--text-secondary); }
+.palette-item-label { flex: 1; }
+.palette-empty { padding: 14px; font-size: 14px; color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  .editor-content { flex-wrap: wrap; overflow: auto; }
+  .inspector { width: 100%; border-left: 0; border-top: 1px solid var(--border); }
+  .topbar-palette-btn { min-width: 0; }
+  .topbar-palette-btn span { display: none; }
+}

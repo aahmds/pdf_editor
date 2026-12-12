@@ -5,9 +5,7 @@ import './App.css';
 function App() {
   return (
     <div className="app">
-      <header className="app-header">
-        <h1>PDF Editor</h1>
-      </header>
+      {/* Le titre de l'appli est dans la barre du haut de l'éditeur (TopBar) */}
       <main>
         <ErrorBoundary>
           <Editor />

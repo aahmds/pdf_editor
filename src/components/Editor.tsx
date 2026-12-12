@@ -1,7 +1,12 @@
 import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { usePdfEditor } from '../hooks/usePdfEditor';
-import type { FontFamily, ThemeMode } from '../types';
-import { Toolbar } from './Toolbar';
+import type { Annotation, FontFamily, ThemeMode } from '../types';
+import { TopBar } from './TopBar';
+import { ToolRail } from './ToolRail';
+import { TOOL_GROUPS } from './toolGroups';
+import { StatusBar } from './StatusBar';
+import { Inspector } from './Inspector';
+import { CommandPalette, type PaletteCommand } from './CommandPalette';
 import { FileDropzone } from './FileDropzone';
 import { PdfViewer } from './PdfViewer';
 import { TextInputModal } from './TextInputModal';
@@ -35,7 +40,6 @@ import {
 import { convertToPdf } from '../utils/fileConverter';
 import { addToFileHistory, getFileHistory, clearFileHistory, getStoredFile, type FileHistoryEntry } from '../utils/fileHistory';
 import { SearchBar } from './SearchBar';
-import { MenuBar } from './MenuBar';
 import type { MenuGroup } from './MenuBar';
 import { saveAs } from 'file-saver';
 
@@ -69,8 +73,10 @@ export function Editor() {
   const [fontSize, setFontSize] = useState(14);
   const [fontFamily, setFontFamily] = useState<FontFamily>('Helvetica');
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
-  const [showThumbnails, setShowThumbnails] = useState(false);
-  const [showAnnotationPanel, setShowAnnotationPanel] = useState(false);
+  // Nouvelle interface : pages à gauche et propriétés à droite visibles par défaut
+  const [showThumbnails, setShowThumbnails] = useState(true);
+  const [showAnnotationPanel, setShowAnnotationPanel] = useState(true);
+  const [showPalette, setShowPalette] = useState(false);
 
   // Modals: which one (if any) is currently open. Each modal owns its own
   // input state internally — Editor just orchestrates open/close and runs
@@ -80,6 +86,8 @@ export function Editor() {
   const [ocrResult, setOcrResult] = useState<string | null>(null);
 
   const [showSearch, setShowSearch] = useState(false);
+  // Recherche lancée depuis la palette : la key remonte SearchBar pré-rempli
+  const [searchSeed, setSearchSeed] = useState({ key: 0, query: '' });
   const [fileHistory, setFileHistory] = useState<FileHistoryEntry[]>([]);
   const [stampType, setStampType] = useState('approved');
 
@@ -551,6 +559,9 @@ export function Editor() {
         } else if (key === 'f') {
           e.preventDefault();
           setShowSearch(true);
+        } else if (key === 'k') {
+          e.preventDefault();
+          if (state.pdfBytes) setShowPalette(true);
         } else if (key === 'p') {
           e.preventDefault();
           handlePrint();
@@ -602,6 +613,7 @@ export function Editor() {
     state.numPages,
     state.scale,
     state.annotations,
+    state.pdfBytes,
     undo,
     redo,
     savePdf,
@@ -664,7 +676,7 @@ export function Editor() {
         { label: 'Mode sombre', type: 'toggle', checked: isDark, onClick: () => setDarkMode(isDark ? 'light' : 'dark') },
         { type: 'separator', label: '', onClick: () => {} },
         { label: 'Panneau des pages', type: 'toggle', checked: showThumbnails, onClick: () => setShowThumbnails(!showThumbnails) },
-        { label: 'Panneau annotations', type: 'toggle', checked: showAnnotationPanel, onClick: () => setShowAnnotationPanel(!showAnnotationPanel) },
+        { label: 'Panneau propriétés', type: 'toggle', checked: showAnnotationPanel, onClick: () => setShowAnnotationPanel(!showAnnotationPanel) },
         { type: 'separator', label: '', onClick: () => {} },
         { label: 'Aperçu', onClick: handlePreview, disabled: !hasFile },
       ],
@@ -707,60 +719,82 @@ export function Editor() {
     {
       label: 'Aide',
       items: [
-        { label: 'Raccourcis clavier', onClick: () => alert('⌘Z Annuler\n⌘⇧Z Rétablir\n⌘S Sauvegarder\n⌘F Rechercher\n⌘P Imprimer\n⌘+ Zoom avant\n⌘- Zoom arrière\n⌘C Copier annotation\n⌘V Coller annotation\nSuppr Supprimer annotation\n← → Navigation pages\nEchap Désélectionner') },
+        { label: 'Raccourcis clavier', onClick: () => alert('⌘K Palette de commandes\n⌘Z Annuler\n⌘⇧Z Rétablir\n⌘S Sauvegarder\n⌘F Rechercher\n⌘P Imprimer\n⌘+ Zoom avant\n⌘- Zoom arrière\n⌘C Copier annotation\n⌘V Coller annotation\nSuppr Supprimer annotation\n← → Navigation pages\nEchap Désélectionner') },
         { label: 'Dépôt GitHub', onClick: () => window.open('https://github.com/aahmds/pdf_editor', '_blank') },
         { label: 'À propos de PDF Editor Pro', onClick: () => alert('PDF Editor Pro\nVersion 1.0\n\nÉditeur PDF complet avec annotations, fusion, OCR, et plus.') },
       ],
     },
   ];
 
+  // « Outils du document » : un seul menu qui regroupe les opérations sur le
+  // fichier entier (Fichier, Outils, Affichage, Aide). Édition et Insertion
+  // restent accessibles via la barre du haut, le rail d'outils et ⌘K.
+  const separator = { type: 'separator' as const, label: '', onClick: () => {} };
+  const documentMenu: MenuGroup[] = [
+    {
+      label: 'Outils du document ▾',
+      items: menuGroups
+        .filter((g) => g.label !== 'Édition' && g.label !== 'Insertion')
+        .flatMap((g, i) => (i === 0 ? g.items : [separator, ...g.items])),
+    },
+  ];
+
+  // Palette ⌘K : tous les outils du rail + toutes les commandes des menus
+  const paletteCommands: PaletteCommand[] = [
+    ...TOOL_GROUPS.flatMap((g) =>
+      g.tools.map((t) => ({
+        id: `tool-${t.id}`,
+        label: t.label,
+        group: `Outil · ${g.name}`,
+        run: () => setActiveTool(t.id),
+      }))
+    ),
+    ...menuGroups
+      .filter((g) => g.label !== 'Insertion')
+      .flatMap((g) =>
+        g.items
+          .filter((item) => item.type !== 'separator' && !item.disabled)
+          .map((item) => ({
+            id: `${g.label}-${item.label}`,
+            label: item.type === 'toggle' ? `${item.label} : ${item.checked ? 'masquer' : 'afficher'}` : item.label,
+            group: g.label,
+            shortcut: item.shortcut || undefined,
+            run: item.onClick,
+          }))
+      ),
+  ];
+
+  const selectedAnnotation = state.annotations.find((a) => a.id === selectedAnnotationId) ?? null;
+
+  const handleDuplicateAnnotation = (annotation: Annotation) => {
+    const newId = addAnnotation({ ...annotation, x: annotation.x + 20, y: annotation.y + 20 });
+    setSelectedAnnotationId(newId);
+  };
+
   return (
     <div className={`editor ${isDark ? 'dark-mode' : ''}`}>
-      <MenuBar menus={menuGroups} darkMode={isDark} />
-      <Toolbar
-        activeTool={activeTool}
-        setActiveTool={setActiveTool}
-        currentPage={state.currentPage}
-        numPages={state.numPages}
-        scale={state.scale}
-        onPageChange={setCurrentPage}
-        onScaleChange={setScale}
-        onSave={savePdf}
-        onReset={reset}
-        isSaving={isSaving}
+      <TopBar
         hasFile={hasFile}
-        onUndo={undo}
-        onRedo={redo}
+        fileName={state.file?.name ?? null}
+        numPages={state.numPages}
+        annotationCount={state.annotations.length}
         canUndo={canUndo}
         canRedo={canRedo}
-        textColor={textColor}
-        onTextColorChange={setTextColor}
-        fontSize={fontSize}
-        onFontSizeChange={setFontSize}
-        fontFamily={fontFamily}
-        onFontFamilyChange={setFontFamily}
+        onUndo={undo}
+        onRedo={redo}
+        onOpenPalette={() => setShowPalette(true)}
+        documentMenu={documentMenu}
         darkMode={isDark}
-        onToggleDarkMode={() => setDarkMode(isDark ? 'light' : 'dark')}
-        onPreview={handlePreview}
-        annotationCount={state.annotations.length}
-        onMerge={() => setActiveModal('merge')}
-        onSplit={() => setActiveModal('split')}
-        onExportImages={handleExportImages}
-        onPasswordProtect={() => setActiveModal('password')}
-        onOcr={handleOcr}
-        onRotatePage={handleRotatePage}
-        onCompress={handleCompress}
-        onWatermark={() => setActiveModal('watermark')}
-        onAddPageNumbers={handleAddPageNumbers}
-        onCropPage={() => setActiveTool('crop')}
-        onExportJpeg={handleExportJpeg}
-        onSearch={() => setShowSearch(true)}
-        onPrint={handlePrint}
-        stampType={stampType}
-        onStampTypeChange={setStampType}
+        onDownload={savePdf}
+        isSaving={isSaving}
       />
 
       <div className="editor-content">
+        {hasFile && (
+          <ToolRail activeTool={activeTool} onSelectTool={setActiveTool} disabled={!hasFile} />
+        )}
+
+        {hasFile && (
         <PageThumbnails
           pdfBytes={state.pdfBytes}
           pdfUrl={state.pdfUrl}
@@ -773,6 +807,7 @@ export function Editor() {
           onDeletePage={handleDeletePage}
           onMovePage={handleMovePage}
         />
+        )}
 
         <div className="editor-main">
           {state.isLoading ? (
@@ -862,21 +897,58 @@ export function Editor() {
           )}
         </div>
 
-        {showAnnotationPanel && (
-          <Suspense fallback={null}>
-            <AnnotationPanel
-              annotations={state.annotations}
-              currentPage={state.currentPage}
-              numPages={state.numPages}
-              selectedId={selectedAnnotationId}
-              onSelectAnnotation={handleSelectAnnotation}
-              onDeleteAnnotation={handleDeleteAnnotation}
-              isOpen={showAnnotationPanel}
-              onToggle={() => setShowAnnotationPanel(!showAnnotationPanel)}
-            />
-          </Suspense>
+        {hasFile && showAnnotationPanel && (
+          <Inspector
+            activeTool={activeTool}
+            selected={selectedAnnotation}
+            onUpdate={updateAnnotation}
+            onDuplicate={handleDuplicateAnnotation}
+            onDelete={handleDeleteAnnotation}
+            textColor={textColor}
+            onTextColorChange={setTextColor}
+            fontSize={fontSize}
+            onFontSizeChange={setFontSize}
+            fontFamily={fontFamily}
+            onFontFamilyChange={setFontFamily}
+            stampType={stampType}
+            onStampTypeChange={setStampType}
+          >
+            <Suspense fallback={null}>
+              <AnnotationPanel
+                annotations={state.annotations}
+                currentPage={state.currentPage}
+                numPages={state.numPages}
+                selectedId={selectedAnnotationId}
+                onSelectAnnotation={handleSelectAnnotation}
+                onDeleteAnnotation={handleDeleteAnnotation}
+                isOpen={true}
+                onToggle={() => setShowAnnotationPanel(false)}
+              />
+            </Suspense>
+          </Inspector>
         )}
       </div>
+
+      {hasFile && (
+        <StatusBar
+          currentPage={state.currentPage}
+          numPages={state.numPages}
+          scale={state.scale}
+          onPageChange={setCurrentPage}
+          onScaleChange={setScale}
+        />
+      )}
+
+      {showPalette && hasFile && (
+        <CommandPalette
+          commands={paletteCommands}
+          onClose={() => setShowPalette(false)}
+          onSearchText={(query) => {
+            setSearchSeed((prev) => ({ key: prev.key + 1, query }));
+            setShowSearch(true);
+          }}
+        />
+      )}
 
       {signatureCallback !== null && (
         <Suspense fallback={null}>
@@ -927,6 +999,8 @@ export function Editor() {
       <OcrResultModal text={ocrResult} onClose={() => setOcrResult(null)} />
 
       <SearchBar
+        key={searchSeed.key}
+        initialQuery={searchSeed.query}
         pdfBytes={state.pdfBytes}
         numPages={state.numPages}
         onNavigateToPage={setCurrentPage}

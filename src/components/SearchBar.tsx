@@ -7,6 +7,8 @@ interface SearchBarProps {
   onNavigateToPage: (page: number) => void;
   isOpen: boolean;
   onClose: () => void;
+  /** Texte pré-rempli (ex. saisi dans la palette ⌘K). Lu au montage. */
+  initialQuery?: string;
 }
 
 interface SearchResult {
@@ -14,8 +16,8 @@ interface SearchResult {
   text: string;
 }
 
-export function SearchBar({ pdfBytes, numPages, onNavigateToPage, isOpen, onClose }: SearchBarProps) {
-  const [query, setQuery] = useState('');
+export function SearchBar({ pdfBytes, numPages, onNavigateToPage, isOpen, onClose, initialQuery }: SearchBarProps) {
+  const [query, setQuery] = useState(initialQuery ?? '');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [currentResultIndex, setCurrentResultIndex] = useState(0);
