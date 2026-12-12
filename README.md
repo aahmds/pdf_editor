@@ -4,7 +4,7 @@
 
 A full-featured, modern PDF editor that runs entirely in the browser. No files are uploaded to any server — all processing happens client-side.
 
-**Live:** https://pdf.tutoriel.be · **Current version:** 1.0.2 — see [CHANGELOG.md](CHANGELOG.md)
+**Live:** https://pdf.tutoriel.be · **Current version:** 1.1.0 — see [CHANGELOG.md](CHANGELOG.md)
 
 ## Features
 

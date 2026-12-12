@@ -12,6 +12,29 @@ en production s'affiche dans la barre du bas de l'appli et dans « À propos ».
 
 ## [Non publié]
 
+## [1.1.0] — 2026-12-12
+
+### Ajouté
+- Saisie du texte directement sur la page : un clic avec l'outil Texte ouvre
+  un cadre à cet endroit, sans fenêtre, avec le rendu réel (police, taille,
+  couleur). Une barre flottante règle la police, la taille, le gras et la
+  couleur ; Entrée valide, Maj+Entrée passe à la ligne, Échap annule.
+- Texte en gras, à l'écran comme dans le PDF exporté.
+- Recliquer sur un texte existant avec l'outil Texte le modifie au lieu
+  d'écrire un nouveau texte par-dessus (cadre bleu au survol). Idem pour les
+  notes, champs de texte et listes déroulantes avec leur outil, et en
+  double-cliquant un texte avec l'outil Sélection.
+
+### Modifié
+- Fenêtres de saisie des notes, champs et listes déroulantes redessinées,
+  avec un titre propre à chaque usage ; une liste déroulante accepte un choix
+  par ligne.
+
+### Corrigé
+- La taille du texte à l'écran suit maintenant le zoom, et le texte exporté
+  dans le PDF tombe à la même position qu'à l'écran (retours à la ligne
+  compris).
+
 ## [1.0.2] — 2026-12-12
 
 ### Corrigé
@@ -105,7 +128,8 @@ projet (mars 2026) et inaugure la nouvelle interface.
   uniquement au build par `workbox-build`.
 - L'OCR télécharge son moteur et ses données de langue depuis des CDN tiers.
 
-[Non publié]: https://github.com/aahmds/pdf_editor/compare/v1.0.2...HEAD
+[Non publié]: https://github.com/aahmds/pdf_editor/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/aahmds/pdf_editor/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/aahmds/pdf_editor/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/aahmds/pdf_editor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/aahmds/pdf_editor/releases/tag/v1.0.0
