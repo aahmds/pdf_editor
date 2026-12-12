@@ -403,14 +403,15 @@ export function PdfViewer({
             strokeColor="#000000"
             strokeWidth={2}
             isActive={true}
-            onDrawingComplete={(dataUrl) => {
+            onDrawingComplete={(dataUrl, bounds) => {
+              // bounds est en pixels canvas (scalés) → convertir en coordonnées PDF
               onAddAnnotation({
                 type: 'drawing',
                 page: currentPage,
-                x: 0,
-                y: 0,
-                width: pageSize.width / scale,
-                height: pageSize.height / scale,
+                x: bounds.x / scale,
+                y: bounds.y / scale,
+                width: bounds.width / scale,
+                height: bounds.height / scale,
                 content: dataUrl,
               });
             }}
@@ -438,6 +439,10 @@ export function PdfViewer({
               annotation={annotation}
               scale={scale}
               isSelected={selectedAnnotationId === annotation.id}
+              // Les annotations ne sont manipulables qu'avec l'outil sélection :
+              // les outils de placement posent leur objet même par-dessus une
+              // annotation, et le DrawingCanvas n'est jamais bloqué.
+              interactive={activeTool === 'select'}
               onSelect={() => onSelectionChange(annotation.id)}
               onUpdate={(updates) => onUpdateAnnotation(annotation.id, updates)}
               onDelete={() => onDeleteAnnotation(annotation.id)}
@@ -453,6 +458,7 @@ interface AnnotationItemProps {
   annotation: Annotation;
   scale: number;
   isSelected: boolean;
+  interactive: boolean;
   onSelect: () => void;
   onUpdate: (updates: Partial<Annotation>) => void;
   onDelete: () => void;
@@ -462,6 +468,7 @@ function AnnotationItem({
   annotation,
   scale,
   isSelected,
+  interactive,
   onSelect,
   onUpdate,
   onDelete,
@@ -469,13 +476,19 @@ function AnnotationItem({
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [resizeStart, setResizeStart] = useState({ width: 0, height: 0 });
+  // Position/taille temporaires pendant un geste : l'annotation n'est mise à
+  // jour (et l'historique undo poussé) qu'une seule fois, au relâchement.
+  const [livePos, setLivePos] = useState<{ x: number; y: number } | null>(null);
+  const [liveSize, setLiveSize] = useState<{ width: number; height: number } | null>(null);
+  const [liveFontSize, setLiveFontSize] = useState<number | null>(null);
   const elementRef = useRef<HTMLDivElement>(null);
 
   // Display coordinates (scaled for canvas)
-  const displayX = annotation.x * scale;
-  const displayY = annotation.y * scale;
-  const displayWidth = annotation.width * scale;
-  const displayHeight = annotation.height * scale;
+  const displayX = (livePos?.x ?? annotation.x) * scale;
+  const displayY = (livePos?.y ?? annotation.y) * scale;
+  const displayWidth = (liveSize?.width ?? annotation.width) * scale;
+  const displayHeight = (liveSize?.height ?? annotation.height) * scale;
 
   // Handle drag
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -492,6 +505,7 @@ function AnnotationItem({
     onSelect();
     setIsResizing(true);
     setDragStart({ x: e.clientX, y: e.clientY });
+    setResizeStart({ width: annotation.width, height: annotation.height });
   };
 
   useEffect(() => {
@@ -502,26 +516,31 @@ function AnnotationItem({
         // Convert screen coordinates back to PDF coordinates
         const newX = (e.clientX - dragStart.x) / scale;
         const newY = (e.clientY - dragStart.y) / scale;
-        onUpdate({ x: Math.max(0, newX), y: Math.max(0, newY) });
+        setLivePos({ x: Math.max(0, newX), y: Math.max(0, newY) });
       } else if (isResizing) {
         const deltaX = (e.clientX - dragStart.x) / scale;
         const deltaY = (e.clientY - dragStart.y) / scale;
-        const newWidth = Math.max(20, annotation.width + deltaX);
-        const newHeight = Math.max(15, annotation.height + deltaY);
+        const newWidth = Math.max(20, resizeStart.width + deltaX);
+        const newHeight = Math.max(15, resizeStart.height + deltaY);
 
         if (annotation.type === 'text' || annotation.type === 'form-text') {
-          const newFontSize = Math.max(8, Math.min(72, Math.round(newHeight * 0.8)));
-          onUpdate({ fontSize: newFontSize });
+          setLiveFontSize(Math.max(8, Math.min(72, Math.round(newHeight * 0.8))));
         } else {
-          onUpdate({ width: newWidth, height: newHeight });
+          setLiveSize({ width: newWidth, height: newHeight });
         }
-        setDragStart({ x: e.clientX, y: e.clientY });
       }
     };
 
     const handleMouseUp = () => {
+      // Commit unique en fin de geste : une seule entrée d'historique undo
+      if (livePos) onUpdate(livePos);
+      if (liveFontSize !== null) onUpdate({ fontSize: liveFontSize });
+      else if (liveSize) onUpdate(liveSize);
       setIsDragging(false);
       setIsResizing(false);
+      setLivePos(null);
+      setLiveSize(null);
+      setLiveFontSize(null);
     };
 
     window.addEventListener('mousemove', handleMouseMove);
@@ -530,20 +549,19 @@ function AnnotationItem({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isDragging, isResizing, dragStart, annotation, onUpdate, scale]);
+  }, [isDragging, isResizing, dragStart, resizeStart, livePos, liveSize, liveFontSize, annotation, onUpdate, scale]);
 
+  // Suppression directe : pas de confirm, l'action est réversible via Annuler
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm('Supprimer cette annotation ?')) {
-      onDelete();
-    }
+    onDelete();
   };
 
   const style: React.CSSProperties = {
     position: 'absolute',
     left: displayX,
     top: displayY,
-    pointerEvents: 'auto',
+    pointerEvents: interactive ? 'auto' : 'none',
     cursor: isDragging ? 'grabbing' : 'grab',
     border: isSelected ? '2px solid #007bff' : '2px solid transparent',
     borderRadius: 4,
@@ -552,11 +570,18 @@ function AnnotationItem({
   };
 
   return (
-    <div ref={elementRef} style={style} onMouseDown={handleMouseDown}>
+    // stopPropagation sur click : sans ça, le click remonte au conteneur qui
+    // désélectionne aussitôt (handleCanvasClick) — la sélection ne tenait jamais.
+    <div
+      ref={elementRef}
+      style={style}
+      onMouseDown={handleMouseDown}
+      onClick={(e) => e.stopPropagation()}
+    >
       {annotation.type === 'text' && (
         <div
           style={{
-            fontSize: annotation.fontSize,
+            fontSize: liveFontSize ?? annotation.fontSize,
             color: annotation.fontColor,
             fontFamily: annotation.fontFamily,
             whiteSpace: 'nowrap',
@@ -623,7 +648,7 @@ function AnnotationItem({
             height: displayHeight,
             border: '1px solid #999',
             padding: '2px 4px',
-            fontSize: annotation.fontSize,
+            fontSize: liveFontSize ?? annotation.fontSize,
             fontFamily: annotation.fontFamily,
             color: annotation.fontColor,
             background: 'white',
@@ -810,7 +835,7 @@ function AnnotationItem({
                 borderRadius: 2,
               }}
             >
-              {annotation.fontSize}px
+              {liveFontSize ?? annotation.fontSize}px
             </div>
           )}
         </>

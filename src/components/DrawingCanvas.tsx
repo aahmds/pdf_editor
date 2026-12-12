@@ -7,7 +7,10 @@ interface DrawingCanvasProps {
   strokeColor: string;
   strokeWidth: number;
   isActive: boolean;
-  onDrawingComplete: (dataUrl: string) => void;
+  onDrawingComplete: (
+    dataUrl: string,
+    bounds: { x: number; y: number; width: number; height: number }
+  ) => void;
 }
 
 const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
@@ -21,6 +24,16 @@ const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isDrawing = useRef(false);
+  // Bounding box du trait en cours, en pixels canvas (déjà scalés)
+  const strokeBounds = useRef({ minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+
+  const trackPoint = useCallback((px: number, py: number) => {
+    const b = strokeBounds.current;
+    b.minX = Math.min(b.minX, px);
+    b.minY = Math.min(b.minY, py);
+    b.maxX = Math.max(b.maxX, px);
+    b.maxY = Math.max(b.maxY, py);
+  }, []);
 
   const getContext = useCallback(() => {
     const canvas = canvasRef.current;
@@ -48,11 +61,8 @@ const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       if (!ctx) return;
       isDrawing.current = true;
       const { x, y } = getCanvasCoords(clientX, clientY);
-      ctx.save();
-      ctx.scale(scale, scale);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.restore();
+      strokeBounds.current = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      trackPoint(x * scale, y * scale);
       ctx.beginPath();
       ctx.moveTo(x * scale, y * scale);
       ctx.strokeStyle = strokeColor;
@@ -60,7 +70,7 @@ const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
     },
-    [isActive, getContext, getCanvasCoords, scale, strokeColor, strokeWidth]
+    [isActive, getContext, getCanvasCoords, scale, strokeColor, strokeWidth, trackPoint]
   );
 
   const draw = useCallback(
@@ -69,10 +79,11 @@ const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       const ctx = getContext();
       if (!ctx) return;
       const { x, y } = getCanvasCoords(clientX, clientY);
+      trackPoint(x * scale, y * scale);
       ctx.lineTo(x * scale, y * scale);
       ctx.stroke();
     },
-    [isActive, getContext, getCanvasCoords, scale]
+    [isActive, getContext, getCanvasCoords, scale, trackPoint]
   );
 
   const stopDrawing = useCallback(() => {
@@ -80,13 +91,28 @@ const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     isDrawing.current = false;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dataUrl = canvas.toDataURL('image/png');
-    onDrawingComplete(dataUrl);
+
+    // Recadre l'export à la bounding box du trait (+ marge pour l'épaisseur),
+    // sinon l'annotation créée couvre toute la page et bloque les interactions.
+    const b = strokeBounds.current;
+    const pad = strokeWidth + 2;
+    const x = Math.max(0, Math.floor(b.minX - pad));
+    const y = Math.max(0, Math.floor(b.minY - pad));
+    const width = Math.min(canvas.width, Math.ceil(b.maxX + pad)) - x;
+    const height = Math.min(canvas.height, Math.ceil(b.maxY + pad)) - y;
+
     const ctx = canvas.getContext('2d');
+    if (width > 0 && height > 0 && Number.isFinite(b.minX)) {
+      const cropped = document.createElement('canvas');
+      cropped.width = width;
+      cropped.height = height;
+      cropped.getContext('2d')!.drawImage(canvas, x, y, width, height, 0, 0, width, height);
+      onDrawingComplete(cropped.toDataURL('image/png'), { x, y, width, height });
+    }
     if (ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
-  }, [onDrawingComplete]);
+  }, [onDrawingComplete, strokeWidth]);
 
   const handleMouseDown = useCallback(
     (e: MouseEvent) => {

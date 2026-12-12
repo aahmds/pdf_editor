@@ -144,11 +144,21 @@ export function Editor() {
     [textInputCallback]
   );
 
+  // La sélection n'a de sens qu'avec l'outil sélection : la vider quand on
+  // passe à un autre outil évite une bordure orpheline non manipulable.
+  useEffect(() => {
+    if (activeTool !== 'select') {
+      setSelectedAnnotationId(null);
+    }
+  }, [activeTool]);
+
   // Annotation panel handlers
   const handleSelectAnnotation = useCallback((id: string, page: number) => {
     setSelectedAnnotationId(id);
     setCurrentPage(page);
-  }, [setCurrentPage]);
+    // La manipulation (drag, resize, ×) n'est possible qu'en mode sélection
+    setActiveTool('select');
+  }, [setCurrentPage, setActiveTool]);
 
   const handleDeleteAnnotation = useCallback(
     (id: string) => {
@@ -513,35 +523,48 @@ export function Editor() {
   // Keyboard shortcuts (placé après handlePrint : le tableau de deps y fait référence)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ne pas intercepter les touches quand l'utilisateur tape dans un champ
+      // (recherche, modals, numéro de page…) : Backspace y supprimerait
+      // l'annotation sélectionnée et les flèches changeraient de page.
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+      // Avec Shift, e.key est en majuscule ('Z') : normaliser pour que
+      // Cmd+Shift+Z (rétablir) soit bien reconnu.
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'z') {
+        if (key === 'z' && !e.shiftKey) {
           e.preventDefault();
-          if (!e.shiftKey) {
-            undo();
-          }
-        } else if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) {
+          undo();
+        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
           e.preventDefault();
           redo();
-        } else if (e.key === 's') {
+        } else if (key === 's') {
           e.preventDefault();
           savePdf();
-        } else if (e.key === 'f') {
+        } else if (key === 'f') {
           e.preventDefault();
           setShowSearch(true);
-        } else if (e.key === 'p') {
+        } else if (key === 'p') {
           e.preventDefault();
           handlePrint();
-        } else if (e.key === '+' || e.key === '=') {
+        } else if (key === '+' || key === '=') {
           e.preventDefault();
           setScale(state.scale + 0.25);
-        } else if (e.key === '-') {
+        } else if (key === '-') {
           e.preventDefault();
           setScale(state.scale - 0.25);
-        } else if (e.key === 'c' && selectedAnnotationId) {
+        } else if (key === 'c' && selectedAnnotationId) {
           e.preventDefault();
           const ann = state.annotations.find((a) => a.id === selectedAnnotationId);
           if (ann) setClipboardAnnotation(ann);
-        } else if (e.key === 'v' && clipboardAnnotation) {
+        } else if (key === 'v' && clipboardAnnotation) {
           e.preventDefault();
           addAnnotation({
             ...clipboardAnnotation,
